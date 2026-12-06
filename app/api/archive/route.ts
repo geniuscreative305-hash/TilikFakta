@@ -97,16 +97,27 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
             (r.source_account || "").toLowerCase().includes(qLower)
           );
         })
-        .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+        .sort((a, b) => {
+          const upd = b.updated_at.localeCompare(a.updated_at);
+          if (upd !== 0) return upd;
+          const crt = b.created_at.localeCompare(a.created_at);
+          if (crt !== 0) return crt;
+          return b.id - a.id;
+        });
 
       const slice = filtered.slice(offset, offset + limit);
-      return NextResponse.json({
-        items: slice,
-        total: filtered.length,
-        limit,
-        offset,
-        has_more: offset + slice.length < filtered.length
-      });
+      return NextResponse.json(
+        {
+          items: slice,
+          total: filtered.length,
+          limit,
+          offset,
+          has_more: offset + slice.length < filtered.length
+        },
+        {
+          headers: { "Cache-Control": "no-store, max-age=0" }
+        }
+      );
     }
 
     const conditions: string[] = ["is_published = TRUE"];
@@ -149,7 +160,7 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const rows = await queryRows<Record<string, unknown>>(
       "SELECT * FROM verified_repository " +
         whereClause +
-        " ORDER BY updated_at DESC LIMIT " +
+        " ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT " +
         limitIdx +
         " OFFSET " +
         offsetIdx,
@@ -157,13 +168,18 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     );
 
     const items = rows.map(mapRepositoryRow);
-    return NextResponse.json({
-      items,
-      total,
-      limit,
-      offset,
-      has_more: offset + items.length < total
-    });
+    return NextResponse.json(
+      {
+        items,
+        total,
+        limit,
+        offset,
+        has_more: offset + items.length < total
+      },
+      {
+        headers: { "Cache-Control": "no-store, max-age=0" }
+      }
+    );
   } catch {
     return NextResponse.json(
       { error: "Gagal memuat katalog arsip cek fakta." },

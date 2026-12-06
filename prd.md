@@ -65,4 +65,5 @@ ZONA BAWAH: MASTER CONTEXT & LOGIKA SISTEM TERKINI (LIVING CONTEXT)
   - Inisialisasi penuh TilikFakta v1.0 sesuai spesifikasi arsitektur, keamanan, dan desain editorial.
   - Hardening konfigurasi lokal: `.env.local` dikonfigurasi dengan kredensial `ADMIN_USERNAME=verifikator` + hash SHA-256 terbaru, `lib/db.ts` otomatis mendeteksi dan menolak placeholder `DATABASE_URL` agar Graceful Fallback Mode tetap aman, dan `db/seed.ts` otomatis membaca `.env.local` / `.env` saat dijalankan.
   - Hardening UI publik & login admin: tombol/tautan `/admin` dihapus dari header desktop, drawer mobile, dan footer publik (`components/PublicShell.tsx`), serta placeholder username default dihapus dari `app/admin/login/page.tsx`.
+  - Perbaikan OCR & Katalog Arsip: CSP `next.config.mjs` kini mengizinkan `blob:`/`data:` pada `connect-src`, `script-src`, dan `child-src` untuk worker OCR ephemeral berbasis `<canvas>` in-memory (`createWorker` + `worker.terminate()` + fallback bahasa), serta urutan arsip dikunci deterministik `ORDER BY updated_at DESC, created_at DESC, id DESC` dengan `Cache-Control: no-store` dan kartu utama `Terbaru` di posisi puncak pada filter `Semua Kategori`.
 

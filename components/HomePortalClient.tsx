@@ -120,6 +120,20 @@ export function HomePortalClient({
     }
   }, []);
 
+  // Sync archive if server props refresh (e.g. after returning from /admin)
+  useEffect(() => {
+    if (
+      selectedCategory === "ALL" &&
+      selectedPlatform === "ALL" &&
+      !searchQuery.trim()
+    ) {
+      setArchiveItems(initialArchive);
+      setArchiveTotal(initialTotal);
+      setArchiveOffset(initialArchive.length);
+      setArchiveHasMore(initialArchive.length < initialTotal);
+    }
+  }, [initialArchive, initialTotal, selectedCategory, selectedPlatform, searchQuery]);
+
   const fetchArchive = useCallback(
     async (opts: {
       q: string;
@@ -141,7 +155,9 @@ export function HomePortalClient({
           category: opts.category,
           platform: opts.platform
         });
-        const res = await fetch("/api/archive?" + params.toString());
+        const res = await fetch("/api/archive?" + params.toString(), {
+          cache: "no-store"
+        });
         const json = await res.json();
         if (!res.ok) {
           pushToast(json.error || "Gagal memuat arsip cek fakta.", "error");
@@ -182,7 +198,7 @@ export function HomePortalClient({
     return () => clearTimeout(timer);
   }, [searchQuery, selectedCategory, selectedPlatform, fetchArchive]);
 
-  // Ephemeral client-side screenshot OCR (discard buffer immediately after text extraction)
+  // Ephemeral client-side screenshot OCR (discard buffer & canvas immediately after text extraction)
   const handleEphemeralScreenshot = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -205,6 +221,12 @@ export function HomePortalClient({
     setEphemeralSummary(null);
 
     let objectUrl: string | null = null;
+    let canvas: HTMLCanvasElement | null = null;
+    let worker: {
+      recognize: (img: HTMLCanvasElement | Blob) => Promise<{ data: { text: string } }>;
+      terminate: () => Promise<unknown>;
+    } | null = null;
+
     try {
       const arrayBuffer = await file.arrayBuffer();
       const digest = await crypto.subtle.digest("SHA-256", arrayBuffer);
@@ -213,16 +235,51 @@ export function HomePortalClient({
         .join("")
         .slice(0, 16);
 
+      // Render into an ephemeral offscreen canvas (normalized size for faster & cleaner OCR)
       objectUrl = URL.createObjectURL(file);
-      const Tesseract = await import("tesseract.js");
-      const result = await Tesseract.recognize(objectUrl, "ind+eng", {
-        logger: (m) => {
-          if (typeof m.progress === "number") {
-            setOcrProgress(Math.max(10, Math.round(m.progress * 100)));
-          }
-        }
+      const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = () => reject(new Error("Gambar tidak dapat didekode."));
+        img.src = objectUrl as string;
       });
 
+      const maxDim = 1600;
+      const scale = Math.min(1, maxDim / Math.max(imgEl.width || 1, imgEl.height || 1));
+      const targetW = Math.max(1, Math.round(imgEl.width * scale));
+      const targetH = Math.max(1, Math.round(imgEl.height * scale));
+
+      canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.fillStyle = "#FFFFFF";
+        ctx.fillRect(0, 0, targetW, targetH);
+        ctx.drawImage(imgEl, 0, 0, targetW, targetH);
+      }
+
+      // Immediately release objectUrl before OCR runs
+      URL.revokeObjectURL(objectUrl);
+      objectUrl = null;
+
+      setOcrProgress(15);
+      const Tesseract = await import("tesseract.js");
+      const workerOptions = {
+        logger: (m: { progress?: number }) => {
+          if (typeof m.progress === "number") {
+            setOcrProgress(Math.max(15, Math.min(98, Math.round(m.progress * 100))));
+          }
+        }
+      };
+
+      try {
+        worker = await Tesseract.createWorker("ind+eng", 1, workerOptions);
+      } catch {
+        worker = await Tesseract.createWorker("eng", 1, workerOptions);
+      }
+
+      const result = await worker.recognize(canvas);
       const extracted = (result.data.text || "")
         .replace(/\n{3,}/g, "\n\n")
         .trim();
@@ -259,13 +316,25 @@ export function HomePortalClient({
       }
     } catch {
       setEphemeralSummary(
-        "OCR otomatis tidak dapat dijalankan di jaringan saat ini. Data gambar tetap langsung dibuang dari memori; silakan tempel teks klaim secara manual."
+        "OCR otomatis gagal memuat modul bahasa atau membaca gambar. Data gambar tetap langsung dibuang dari memori; silakan tempel teks klaim secara manual."
       );
       pushToast(
         "Gagal menjalankan pembaca teks otomatis. Silakan tempel teks klaim manual.",
         "error"
       );
     } finally {
+      if (worker) {
+        try {
+          await worker.terminate();
+        } catch {
+          // Ignore worker cleanup error
+        }
+      }
+      if (canvas) {
+        canvas.width = 0;
+        canvas.height = 0;
+        canvas = null;
+      }
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
       }
@@ -1061,6 +1130,24 @@ export function HomePortalClient({
                 </option>
               ))}
             </select>
+
+            <button
+              type="button"
+              onClick={() =>
+                fetchArchive({
+                  q: searchQuery.trim(),
+                  category: selectedCategory,
+                  platform: selectedPlatform,
+                  offset: 0,
+                  append: false
+                })
+              }
+              aria-label="Segarkan daftar arsip terbaru"
+              className="editorial-btn-secondary text-xs py-2 px-3 shrink-0"
+            >
+              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Terbaru</span>
+            </button>
           </div>
         </div>
 
@@ -1126,21 +1213,34 @@ export function HomePortalClient({
         ) : (
           <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {archiveItems.map((item) => {
+              {archiveItems.map((item, idx) => {
                 const meta = CATEGORY_META[item.category_status];
+                const isLeadLatest =
+                  idx === 0 &&
+                  selectedCategory === "ALL" &&
+                  selectedPlatform === "ALL" &&
+                  !searchQuery.trim();
                 return (
                   <article
                     key={item.id}
                     className={
                       "editorial-card-interactive border-l-4 p-5 flex flex-col justify-between gap-4 " +
-                      meta.borderClass
+                      meta.borderClass +
+                      (isLeadLatest ? " md:col-span-2" : "")
                     }
                   >
                     <div className="space-y-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-xs text-graphite">
-                          <strong className="text-ink">{item.report_code}</strong>{" "}
-                          &middot; {item.platform}
+                        <span className="font-mono text-xs text-graphite flex flex-wrap items-center gap-2">
+                          {isLeadLatest && (
+                            <span className="px-2 py-0.5 bg-editorial text-newsprint text-[10px] font-semibold uppercase tracking-wider">
+                              Terbaru
+                            </span>
+                          )}
+                          <span>
+                            <strong className="text-ink">{item.report_code}</strong>{" "}
+                            &middot; {item.platform}
+                          </span>
                         </span>
                         <StatusStamp status={item.category_status} size="sm" />
                       </div>

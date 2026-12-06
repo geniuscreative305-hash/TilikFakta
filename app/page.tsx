@@ -20,7 +20,13 @@ async function loadInitialArchive(): Promise<{
     const store = getFallbackStore();
     const published = store.repositories
       .filter((r) => r.is_published)
-      .sort((a, b) => b.updated_at.localeCompare(a.updated_at));
+      .sort((a, b) => {
+        const upd = b.updated_at.localeCompare(a.updated_at);
+        if (upd !== 0) return upd;
+        const crt = b.created_at.localeCompare(a.created_at);
+        if (crt !== 0) return crt;
+        return b.id - a.id;
+      });
     return {
       items: published.slice(0, 10),
       total: published.length
@@ -33,7 +39,7 @@ async function loadInitialArchive(): Promise<{
       []
     ),
     queryRows<Record<string, unknown>>(
-      "SELECT * FROM verified_repository WHERE is_published = TRUE ORDER BY updated_at DESC LIMIT 10 OFFSET 0",
+      "SELECT * FROM verified_repository WHERE is_published = TRUE ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 10 OFFSET 0",
       []
     )
   ]);
