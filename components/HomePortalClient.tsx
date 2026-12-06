@@ -198,7 +198,7 @@ export function HomePortalClient({
     return () => clearTimeout(timer);
   }, [searchQuery, selectedCategory, selectedPlatform, fetchArchive]);
 
-  // Ephemeral client-side screenshot OCR (discard buffer & canvas immediately after text extraction)
+  // Ephemeral hybrid OCR: tries ephemeral RAM AI OCR (/api/ocr), falls back to enhanced client Tesseract.js
   const handleEphemeralScreenshot = async (
     event: React.ChangeEvent<HTMLInputElement>
   ) => {
@@ -217,13 +217,24 @@ export function HomePortalClient({
     }
 
     setOcrLoading(true);
-    setOcrProgress(5);
+    setOcrProgress(8);
     setEphemeralSummary(null);
 
     let objectUrl: string | null = null;
-    let canvas: HTMLCanvasElement | null = null;
+    let colorCanvas: HTMLCanvasElement | null = null;
+    let ocrCanvas: HTMLCanvasElement | null = null;
     let worker: {
-      recognize: (img: HTMLCanvasElement | Blob) => Promise<{ data: { text: string } }>;
+      setParameters: (params: Record<string, string>) => Promise<unknown>;
+      recognize: (img: HTMLCanvasElement | Blob) => Promise<{
+        data: {
+          text: string;
+          lines?: Array<{
+            text: string;
+            confidence: number;
+            words?: Array<{ text: string; confidence: number }>;
+          }>;
+        };
+      }>;
       terminate: () => Promise<unknown>;
     } | null = null;
 
@@ -235,7 +246,7 @@ export function HomePortalClient({
         .join("")
         .slice(0, 16);
 
-      // Render into an ephemeral offscreen canvas (normalized size for faster & cleaner OCR)
+      // Decode image into ephemeral in-memory canvas
       objectUrl = URL.createObjectURL(file);
       const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
         const img = new Image();
@@ -244,31 +255,120 @@ export function HomePortalClient({
         img.src = objectUrl as string;
       });
 
-      const maxDim = 1600;
-      const scale = Math.min(1, maxDim / Math.max(imgEl.width || 1, imgEl.height || 1));
-      const targetW = Math.max(1, Math.round(imgEl.width * scale));
-      const targetH = Math.max(1, Math.round(imgEl.height * scale));
+      const rawMax = Math.max(imgEl.width || 1, imgEl.height || 1);
+      const targetScale =
+        rawMax < 1100 ? Math.min(2, 1300 / rawMax) : Math.min(1, 1600 / rawMax);
+      const targetW = Math.max(1, Math.round(imgEl.width * targetScale));
+      const targetH = Math.max(1, Math.round(imgEl.height * targetScale));
 
-      canvas = document.createElement("canvas");
-      canvas.width = targetW;
-      canvas.height = targetH;
-      const ctx = canvas.getContext("2d");
-      if (ctx) {
-        ctx.fillStyle = "#FFFFFF";
-        ctx.fillRect(0, 0, targetW, targetH);
-        ctx.drawImage(imgEl, 0, 0, targetW, targetH);
+      colorCanvas = document.createElement("canvas");
+      colorCanvas.width = targetW;
+      colorCanvas.height = targetH;
+      const colorCtx = colorCanvas.getContext("2d");
+      if (colorCtx) {
+        colorCtx.imageSmoothingEnabled = true;
+        colorCtx.imageSmoothingQuality = "high";
+        colorCtx.fillStyle = "#FFFFFF";
+        colorCtx.fillRect(0, 0, targetW, targetH);
+        colorCtx.drawImage(imgEl, 0, 0, targetW, targetH);
       }
 
-      // Immediately release objectUrl before OCR runs
+      // Immediately release browser objectUrl
       URL.revokeObjectURL(objectUrl);
       objectUrl = null;
 
-      setOcrProgress(15);
+      // 1. Try Hybrid Ephemeral AI OCR (/api/ocr - RAM only, zero storage)
+      setOcrProgress(25);
+      const compressedBlob = await new Promise<Blob | null>((resolve) =>
+        colorCanvas?.toBlob((b) => resolve(b), "image/jpeg", 0.9)
+      );
+
+      if (compressedBlob) {
+        try {
+          const fd = new FormData();
+          fd.append("image", compressedBlob, "ephemeral.jpg");
+          const ocrRes = await fetch("/api/ocr", {
+            method: "POST",
+            body: fd
+          });
+          if (ocrRes.ok) {
+            const ocrJson = (await ocrRes.json()) as {
+              available?: boolean;
+              suggested_title?: string;
+              extracted_text?: string;
+            };
+            if (ocrJson.available && ocrJson.extracted_text) {
+              const extracted = ocrJson.extracted_text.trim();
+              setClaimText((prev) =>
+                prev.trim() ? prev.trim() + "\n\n" + extracted : extracted
+              );
+              if (
+                !claimTitle.trim() &&
+                ocrJson.suggested_title &&
+                ocrJson.suggested_title.trim().length >= 6
+              ) {
+                setClaimTitle(ocrJson.suggested_title.trim().slice(0, 180));
+              }
+              setEphemeralSummary(
+                "Teks diekstrak presisi via AI OCR Ephemeral (" +
+                  extracted.length +
+                  " karakter, jejak memori #" +
+                  hashHex +
+                  "). Gambar langsung dibuang dari memori tanpa disimpan."
+              );
+              pushToast(
+                "Teks gambar berhasil dibaca dan data gambar langsung dibuang dari memori.",
+                "success"
+              );
+              return;
+            }
+          }
+        } catch {
+          // Silently fall back to local browser Tesseract.js
+        }
+      }
+
+      // 2. Enhanced Client-Side Tesseract.js Fallback (Grayscale + Contrast + Auto-Invert + Confidence Filter)
+      setOcrProgress(35);
+      ocrCanvas = document.createElement("canvas");
+      ocrCanvas.width = targetW;
+      ocrCanvas.height = targetH;
+      const ocrCtx = ocrCanvas.getContext("2d");
+      if (ocrCtx && colorCanvas) {
+        ocrCtx.drawImage(colorCanvas, 0, 0);
+        const imageData = ocrCtx.getImageData(0, 0, targetW, targetH);
+        const data = imageData.data;
+
+        // Calculate average luminance to detect dark-background posters
+        let totalLum = 0;
+        const pixelCount = data.length / 4;
+        for (let i = 0; i < data.length; i += 4) {
+          totalLum += 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+        }
+        const avgLum = pixelCount > 0 ? totalLum / pixelCount : 200;
+        const invertDarkBg = avgLum < 115;
+
+        // Grayscale + contrast boost
+        const contrastFactor = 1.45;
+        for (let i = 0; i < data.length; i += 4) {
+          let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
+          if (invertDarkBg) lum = 255 - lum;
+          lum = (lum - 128) * contrastFactor + 128;
+          const clamped = Math.max(0, Math.min(255, Math.round(lum)));
+          data[i] = clamped;
+          data[i + 1] = clamped;
+          data[i + 2] = clamped;
+        }
+        ocrCtx.putImageData(imageData, 0, 0);
+      }
+
       const Tesseract = await import("tesseract.js");
       const workerOptions = {
         logger: (m: { progress?: number }) => {
           if (typeof m.progress === "number") {
-            setOcrProgress(Math.max(15, Math.min(98, Math.round(m.progress * 100))));
+            setOcrProgress(
+              Math.max(35, Math.min(98, Math.round(35 + m.progress * 63)))
+            );
           }
         }
       };
@@ -279,33 +379,74 @@ export function HomePortalClient({
         worker = await Tesseract.createWorker("eng", 1, workerOptions);
       }
 
-      const result = await worker.recognize(canvas);
-      const extracted = (result.data.text || "")
-        .replace(/\n{3,}/g, "\n\n")
-        .trim();
+      await worker.setParameters({
+        tessedit_pageseg_mode: "11", // SPARSE_TEXT for social media screenshots/posters
+        preserve_interword_spaces: "1"
+      });
+
+      const result = await worker.recognize(ocrCanvas);
+
+      // Filter noisy symbols and low-confidence fragments
+      const cleanLines: Array<{ text: string; confidence: number }> = [];
+      if (Array.isArray(result.data.lines) && result.data.lines.length > 0) {
+        for (const line of result.data.lines) {
+          const validWords = (line.words || [])
+            .filter((w) => {
+              const t = w.text.trim();
+              if (!t || w.confidence < 52) return false;
+              const alphaNum = t.replace(/[^a-zA-Z0-9]/g, "");
+              if (alphaNum.length === 0) return false;
+              if (alphaNum.length === 1 && !/^[0-9]$/.test(alphaNum)) return false;
+              return true;
+            })
+            .map((w) => w.text.trim());
+
+          const joined = validWords.join(" ").replace(/\s+/g, " ").trim();
+          const lettersOnly = joined.replace(/[^a-zA-Z0-9]/g, "");
+          if (joined.length >= 3 && lettersOnly.length >= 3) {
+            cleanLines.push({ text: joined, confidence: line.confidence });
+          }
+        }
+      }
+
+      const extracted =
+        cleanLines.length > 0
+          ? cleanLines.map((l) => l.text).join("\n")
+          : (result.data.text || "")
+              .split("\n")
+              .map((l) => l.replace(/[|{}[\]=~`<>]+/g, " ").replace(/\s+/g, " ").trim())
+              .filter((l) => l.replace(/[^a-zA-Z0-9]/g, "").length >= 4)
+              .join("\n")
+              .trim();
 
       if (extracted.length > 0) {
         setClaimText((prev) =>
           prev.trim() ? prev.trim() + "\n\n" + extracted : extracted
         );
-        if (!claimTitle.trim()) {
-          const firstLine = extracted.split("\n")[0]?.slice(0, 140) || "";
-          if (firstLine.length >= 6) setClaimTitle(firstLine);
+        // Only auto-fill title when top line has high confidence and looks complete
+        const topLine = cleanLines[0];
+        if (
+          !claimTitle.trim() &&
+          topLine &&
+          topLine.confidence >= 72 &&
+          topLine.text.length >= 12
+        ) {
+          setClaimTitle(topLine.text.slice(0, 140));
         }
         setEphemeralSummary(
-          "Teks diekstrak (" +
+          "Teks diekstrak via OCR browser (" +
             extracted.length +
             " karakter, jejak memori #" +
             hashHex +
-            "). Data gambar langsung dihapus dari memori browser."
+            "). Periksa ulang ejaan bila gambar berupa poster berwarna. Data gambar sudah dibuang dari memori."
         );
         pushToast(
-          "Teks tangkapan layar berhasil dibaca dan gambar langsung dibuang dari memori.",
+          "Teks tangkapan layar dibaca (mode browser) dan gambar langsung dibuang dari memori.",
           "success"
         );
       } else {
         setEphemeralSummary(
-          "Tidak ditemukan teks terbaca pada gambar (#" +
+          "Teks pada gambar tidak terbaca jelas (#" +
             hashHex +
             "). Data gambar sudah dibuang dari memori; silakan ketik isi klaim secara manual."
         );
@@ -316,7 +457,7 @@ export function HomePortalClient({
       }
     } catch {
       setEphemeralSummary(
-        "OCR otomatis gagal memuat modul bahasa atau membaca gambar. Data gambar tetap langsung dibuang dari memori; silakan tempel teks klaim secara manual."
+        "OCR otomatis gagal membaca gambar ini. Data gambar tetap langsung dibuang dari memori; silakan tempel teks klaim secara manual."
       );
       pushToast(
         "Gagal menjalankan pembaca teks otomatis. Silakan tempel teks klaim manual.",
@@ -330,10 +471,15 @@ export function HomePortalClient({
           // Ignore worker cleanup error
         }
       }
-      if (canvas) {
-        canvas.width = 0;
-        canvas.height = 0;
-        canvas = null;
+      if (colorCanvas) {
+        colorCanvas.width = 0;
+        colorCanvas.height = 0;
+        colorCanvas = null;
+      }
+      if (ocrCanvas) {
+        ocrCanvas.width = 0;
+        ocrCanvas.height = 0;
+        ocrCanvas = null;
       }
       if (objectUrl) {
         URL.revokeObjectURL(objectUrl);
