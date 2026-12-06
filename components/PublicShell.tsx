@@ -7,7 +7,6 @@ import {
   BookOpen,
   CheckSquare,
   FileJson,
-  Lock,
   Menu,
   Rss,
   SearchCheck,
@@ -68,16 +67,6 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               })}
             </nav>
 
-            <div className="hidden md:flex items-center gap-2">
-              <Link
-                href="/admin"
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border border-rule text-graphite hover:border-ink hover:text-ink transition-colors"
-              >
-                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Panel Verifikator</span>
-              </Link>
-            </div>
-
             <button
               type="button"
               onClick={() => setDrawerOpen((prev) => !prev)}
@@ -120,14 +109,6 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
               );
             })}
             <div className="pt-2 mt-2 border-t border-rule flex flex-wrap gap-2">
-              <Link
-                href="/admin"
-                onClick={() => setDrawerOpen(false)}
-                className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono uppercase tracking-wider border border-rule text-graphite"
-              >
-                <Lock className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Panel Verifikator</span>
-              </Link>
               <a
                 href="/rss.xml"
                 className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-mono border border-rule text-graphite"
@@ -214,13 +195,6 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                   <FileJson className="w-4 h-4" aria-hidden="true" />
                   <span>JSON Feed (/api/feed.json)</span>
                 </a>
-                <Link
-                  href="/admin"
-                  className="inline-flex items-center gap-2 text-graphite hover:text-editorial pt-1"
-                >
-                  <Lock className="w-4 h-4" aria-hidden="true" />
-                  <span>Akses Meja Verifikator (/admin)</span>
-                </Link>
               </div>
             </div>
           </div>

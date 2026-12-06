@@ -100,7 +100,6 @@ export default function AdminLoginPage() {
                 required
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
-                placeholder="verifikator"
                 className="editorial-input"
               />
             </div>
