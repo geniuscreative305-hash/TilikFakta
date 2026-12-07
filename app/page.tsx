@@ -57,7 +57,7 @@ export default async function HomePage() {
   ]);
 
   return (
-    <PublicShell>
+    <PublicShell verifiedCount={stats.total_verified_claims}>
       <HomePortalClient
         initialStats={stats}
         initialArchive={archive.items}
@@ -66,4 +66,3 @@ export default async function HomePage() {
     </PublicShell>
   );
 }
-

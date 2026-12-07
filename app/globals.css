@@ -4,14 +4,14 @@
 
 @layer base {
   html {
-    background-color: #f8f7f4;
-    color: #161615;
+    background-color: #f6f7f9;
+    color: #0f172a;
     scroll-behavior: smooth;
   }
 
   body {
-    background-color: #f8f7f4;
-    color: #161615;
+    background-color: #f6f7f9;
+    color: #0f172a;
     font-feature-settings: "kern" 1, "liga" 1;
     -webkit-font-smoothing: antialiased;
   }
@@ -21,38 +21,38 @@
   input:focus-visible,
   select:focus-visible,
   textarea:focus-visible {
-    outline: 2px solid #1b4332;
+    outline: 2px solid #1d4ed8;
     outline-offset: 2px;
   }
 }
 
 @layer components {
   .editorial-card {
-    @apply bg-paper border border-rule shadow-editorial transition-colors duration-200;
+    @apply bg-card border border-line rounded-card shadow-ambient transition-colors duration-200;
   }
 
   .editorial-card-interactive {
-    @apply bg-paper border border-rule shadow-editorial transition-all duration-200 hover:border-ink/40 hover:shadow-card;
+    @apply bg-card border border-line rounded-card shadow-ambient transition-all duration-200 hover:border-line-strong hover:shadow-card;
   }
 
   .editorial-btn-primary {
-    @apply inline-flex items-center justify-center gap-2 bg-editorial text-newsprint font-medium px-4 py-2.5 text-sm border border-editorial transition-colors duration-150 hover:bg-editorial-hover active:translate-y-[0.5px] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 bg-obsidian text-card font-semibold px-4 py-2.5 text-sm rounded-control border border-obsidian transition-colors duration-150 hover:bg-obsidian-hover active:translate-y-[0.5px] disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .editorial-btn-secondary {
-    @apply inline-flex items-center justify-center gap-2 bg-paper text-ink font-medium px-4 py-2.5 text-sm border border-rule transition-colors duration-150 hover:border-ink hover:bg-newsprint active:translate-y-[0.5px] disabled:opacity-50 disabled:cursor-not-allowed;
+    @apply inline-flex items-center justify-center gap-2 bg-card text-obsidian font-medium px-4 py-2.5 text-sm rounded-control border border-line transition-colors duration-150 hover:border-line-strong hover:bg-canvas active:translate-y-[0.5px] disabled:opacity-50 disabled:cursor-not-allowed;
   }
 
   .editorial-input {
-    @apply w-full bg-paper border border-rule px-3 py-2.5 text-sm text-ink placeholder:text-graphite/60 transition-colors duration-150 focus:border-editorial focus:outline-none;
+    @apply w-full bg-canvas border border-line rounded-control px-3.5 py-2.5 text-sm text-obsidian placeholder:text-slateink/60 transition-colors duration-150 focus:bg-card focus:border-cobalt focus:ring-1 focus:ring-cobalt focus:outline-none;
   }
 
   .editorial-rule-line {
-    @apply border-t border-rule;
+    @apply border-t border-line;
   }
 
   .editorial-skeleton {
-    @apply bg-rule/50 animate-pulse;
+    @apply bg-line/70 rounded-md animate-pulse;
   }
 }
 
@@ -64,7 +64,7 @@
 
   body {
     background-color: #ffffff !important;
-    color: #161615 !important;
+    color: #0f172a !important;
   }
 
   .no-print {
@@ -79,4 +79,3 @@
     break-inside: avoid;
   }
 }
-

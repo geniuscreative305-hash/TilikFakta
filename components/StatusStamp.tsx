@@ -1,12 +1,4 @@
 import React from "react";
-import {
-  AlertTriangle,
-  CheckCircle2,
-  HelpCircle,
-  OctagonAlert,
-  Smile,
-  Split
-} from "lucide-react";
 import { CATEGORY_META, CategoryStatus } from "@/lib/types";
 
 interface StatusStampProps {
@@ -15,13 +7,13 @@ interface StatusStampProps {
   className?: string;
 }
 
-const ICONS: Record<CategoryStatus, React.ComponentType<{ className?: string }>> = {
-  TERVERIFIKASI: CheckCircle2,
-  KONTEKS_KELIRU: Split,
-  MENYESATKAN: AlertTriangle,
-  MANIPULASI: OctagonAlert,
-  SATIRE: Smile,
-  BELUM_TERVERIFIKASI: HelpCircle
+const DOT_COLORS: Record<CategoryStatus, string> = {
+  TERVERIFIKASI: "bg-[#047857]",
+  KONTEKS_KELIRU: "bg-[#B45309]",
+  MENYESATKAN: "bg-[#B45309]",
+  MANIPULASI: "bg-[#BE123C]",
+  SATIRE: "bg-[#4338CA]",
+  BELUM_TERVERIFIKASI: "bg-[#475569]"
 };
 
 export function StatusStamp({
@@ -30,19 +22,19 @@ export function StatusStamp({
   className = ""
 }: StatusStampProps) {
   const meta = CATEGORY_META[status] || CATEGORY_META.BELUM_TERVERIFIKASI;
-  const Icon = ICONS[status] || HelpCircle;
+  const dotColor = DOT_COLORS[status] || "bg-[#475569]";
 
   const sizeClass =
     size === "sm"
-      ? "px-2 py-0.5 text-[11px] gap-1"
+      ? "px-2.5 py-0.5 text-[11px] gap-1.5"
       : size === "lg"
-      ? "px-3.5 py-1.5 text-xs gap-2 border-2"
+      ? "px-3.5 py-1.5 text-xs gap-2"
       : "px-2.5 py-1 text-xs gap-1.5";
 
   return (
     <span
       className={
-        "inline-flex items-center font-mono font-semibold uppercase tracking-wider border whitespace-nowrap " +
+        "inline-flex items-center rounded-full font-mono font-medium uppercase tracking-wide border whitespace-nowrap " +
         meta.badgeClass +
         " " +
         sizeClass +
@@ -50,9 +42,11 @@ export function StatusStamp({
         className
       }
     >
-      <Icon className={size === "sm" ? "w-3 h-3" : "w-3.5 h-3.5"} aria-hidden="true" />
+      <span
+        className={"w-1.5 h-1.5 rounded-full shrink-0 " + dotColor}
+        aria-hidden="true"
+      />
       <span>{meta.shortLabel}</span>
     </span>
   );
 }
-

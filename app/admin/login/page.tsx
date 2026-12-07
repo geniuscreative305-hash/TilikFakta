@@ -49,26 +49,31 @@ export default function AdminLoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-newsprint flex flex-col items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md space-y-6">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen bg-canvas flex flex-col items-center justify-center px-4 py-10">
+      <div className="w-full max-w-md space-y-5">
+        <div>
           <Link
             href="/"
-            className="inline-flex items-center gap-1.5 text-xs font-mono uppercase tracking-wider text-graphite hover:text-editorial"
+            className="inline-flex items-center gap-1.5 text-xs font-mono text-slateink hover:text-obsidian transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
             <span>Kembali ke Portal Publik</span>
           </Link>
         </div>
 
-        <div className="editorial-card border-t-4 border-t-editorial p-6 sm:p-8 space-y-6">
-          <div className="space-y-3 pb-4 border-b border-rule">
-            <BrandLogo variant="full" size="md" />
+        <div className="bg-card border border-line rounded-[20px] shadow-ambient p-6 sm:p-8 space-y-6">
+          <div className="space-y-4 pb-5 border-b border-line">
+            <div className="flex items-center justify-between gap-2">
+              <BrandLogo variant="compact" size="md" />
+              <span className="px-2.5 py-0.5 rounded-md bg-cobalt-tint border border-cobalt-border font-mono text-xs font-medium text-cobalt">
+                STUDIO
+              </span>
+            </div>
             <div>
-              <h1 className="font-serif text-2xl font-bold text-ink">
-                Masuk Meja Verifikator
+              <h1 className="font-sans text-2xl font-bold tracking-tight text-obsidian">
+                Masuk Verifikator Studio
               </h1>
-              <p className="text-xs text-graphite mt-1 leading-relaxed">
+              <p className="text-xs text-slateink mt-1 leading-relaxed">
                 Akses terbatas untuk kurasi antrean moderasi, penerbitan status
                 final, pengelolaan direktori resmi, dan tinjauan Hak Jawab.
               </p>
@@ -78,7 +83,7 @@ export default function AdminLoginPage() {
           {errorMessage && (
             <div
               role="alert"
-              className="p-3 bg-[#FEE2E2] border border-[#991B1B] text-[#991B1B] text-xs font-medium"
+              className="p-3 rounded-control bg-status-manipulated-bg border border-status-manipulated-border text-status-manipulated-text text-xs font-medium"
             >
               {errorMessage}
             </div>
@@ -88,7 +93,7 @@ export default function AdminLoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="admin-username"
-                className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
+                className="block text-xs font-mono uppercase tracking-wider text-slateink font-medium"
               >
                 Username Verifikator
               </label>
@@ -107,7 +112,7 @@ export default function AdminLoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="admin-password"
-                className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
+                className="block text-xs font-mono uppercase tracking-wider text-slateink font-medium"
               >
                 Kata Sandi
               </label>
@@ -137,15 +142,15 @@ export default function AdminLoginPage() {
               ) : (
                 <>
                   <Lock className="w-4 h-4" aria-hidden="true" />
-                  <span>Masuk ke Panel /admin</span>
+                  <span>Masuk ke Studio Verifikator</span>
                 </>
               )}
             </button>
           </form>
 
-          <div className="pt-4 border-t border-rule flex items-start gap-2 text-[11px] font-mono text-graphite leading-relaxed">
+          <div className="pt-4 border-t border-line flex items-start gap-2 text-[11px] font-mono text-slateink leading-relaxed">
             <ShieldCheck
-              className="w-4 h-4 text-editorial shrink-0 mt-0.5"
+              className="w-4 h-4 text-cobalt shrink-0 mt-0.5"
               aria-hidden="true"
             />
             <span>
@@ -159,4 +164,3 @@ export default function AdminLoginPage() {
     </div>
   );
 }
-

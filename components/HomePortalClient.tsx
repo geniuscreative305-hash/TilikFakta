@@ -4,18 +4,16 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowRight,
   ArrowUpRight,
-  BookOpen,
+  BadgeCheck,
   CheckCircle2,
-  CheckSquare,
   ExternalLink,
   Eye,
-  FileImage,
-  FileJson,
-  Info,
+  FileCheck2,
+  ImagePlus,
   Loader2,
   RefreshCw,
-  Rss,
   Search,
   ShieldAlert,
   ShieldCheck,
@@ -59,6 +57,15 @@ interface CheckResponsePayload {
   };
 }
 
+type InspectorMode = "text" | "url" | "account" | "ocr";
+
+const MODE_TABS: Array<{ id: InspectorMode; label: string }> = [
+  { id: "text", label: "Teks & Pesan" },
+  { id: "url", label: "Cek Tautan URL" },
+  { id: "account", label: "Cek Akun Medsos" },
+  { id: "ocr", label: "Scan Screenshot OCR" }
+];
+
 export function HomePortalClient({
   initialStats,
   initialArchive,
@@ -66,10 +73,11 @@ export function HomePortalClient({
 }: HomePortalClientProps) {
   const { pushToast } = useToast();
 
-  // Transparency strip stats
+  // Transparency metrics
   const [stats, setStats] = useState<PublicTransparencyStats>(initialStats);
 
-  // Quick Validator form state
+  // Unified Omnibox Inspector state
+  const [activeMode, setActiveMode] = useState<InspectorMode>("text");
   const [platform, setPlatform] = useState<PlatformType>("WhatsApp");
   const [sourceAccount, setSourceAccount] = useState("");
   const [sourceUrl, setSourceUrl] = useState("");
@@ -80,7 +88,12 @@ export function HomePortalClient({
     null
   );
 
-  // Ephemeral OCR state (never saved to disk/Blob/DB)
+  // Input refs for smooth mode switching
+  const urlInputRef = useRef<HTMLInputElement | null>(null);
+  const accountInputRef = useRef<HTMLInputElement | null>(null);
+  const textInputRef = useRef<HTMLTextAreaElement | null>(null);
+
+  // Ephemeral OCR state (RAM only, zero disk/Blob/DB storage)
   const [ocrLoading, setOcrLoading] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
   const [ephemeralSummary, setEphemeralSummary] = useState<string | null>(null);
@@ -110,7 +123,7 @@ export function HomePortalClient({
 
   const refreshStats = useCallback(async () => {
     try {
-      const res = await fetch("/api/stats");
+      const res = await fetch("/api/stats", { cache: "no-store" });
       if (res.ok) {
         const data = (await res.json()) as PublicTransparencyStats;
         setStats(data);
@@ -120,7 +133,7 @@ export function HomePortalClient({
     }
   }, []);
 
-  // Sync archive if server props refresh (e.g. after returning from /admin)
+  // Sync archive when server props refresh
   useEffect(() => {
     if (
       selectedCategory === "ALL" &&
@@ -194,9 +207,20 @@ export function HomePortalClient({
         offset: 0,
         append: false
       });
-    }, 280);
+    }, 260);
     return () => clearTimeout(timer);
   }, [searchQuery, selectedCategory, selectedPlatform, fetchArchive]);
+
+  const handleModeChange = (mode: InspectorMode) => {
+    setActiveMode(mode);
+    if (mode === "url") {
+      setTimeout(() => urlInputRef.current?.focus(), 40);
+    } else if (mode === "account") {
+      setTimeout(() => accountInputRef.current?.focus(), 40);
+    } else if (mode === "text") {
+      setTimeout(() => textInputRef.current?.focus(), 40);
+    }
+  };
 
   // Ephemeral hybrid OCR: tries ephemeral RAM AI OCR (/api/ocr), falls back to enhanced client Tesseract.js
   const handleEphemeralScreenshot = async (
@@ -246,7 +270,6 @@ export function HomePortalClient({
         .join("")
         .slice(0, 16);
 
-      // Decode image into ephemeral in-memory canvas
       objectUrl = URL.createObjectURL(file);
       const imgEl = await new Promise<HTMLImageElement>((resolve, reject) => {
         const img = new Image();
@@ -273,7 +296,6 @@ export function HomePortalClient({
         colorCtx.drawImage(imgEl, 0, 0, targetW, targetH);
       }
 
-      // Immediately release browser objectUrl
       URL.revokeObjectURL(objectUrl);
       objectUrl = null;
 
@@ -328,7 +350,7 @@ export function HomePortalClient({
         }
       }
 
-      // 2. Enhanced Client-Side Tesseract.js Fallback (Grayscale + Contrast + Auto-Invert + Confidence Filter)
+      // 2. Enhanced Client-Side Tesseract.js Fallback
       setOcrProgress(35);
       ocrCanvas = document.createElement("canvas");
       ocrCanvas.width = targetW;
@@ -339,7 +361,6 @@ export function HomePortalClient({
         const imageData = ocrCtx.getImageData(0, 0, targetW, targetH);
         const data = imageData.data;
 
-        // Calculate average luminance to detect dark-background posters
         let totalLum = 0;
         const pixelCount = data.length / 4;
         for (let i = 0; i < data.length; i += 4) {
@@ -348,7 +369,6 @@ export function HomePortalClient({
         const avgLum = pixelCount > 0 ? totalLum / pixelCount : 200;
         const invertDarkBg = avgLum < 115;
 
-        // Grayscale + contrast boost
         const contrastFactor = 1.45;
         for (let i = 0; i < data.length; i += 4) {
           let lum = 0.299 * data[i] + 0.587 * data[i + 1] + 0.114 * data[i + 2];
@@ -380,13 +400,12 @@ export function HomePortalClient({
       }
 
       await worker.setParameters({
-        tessedit_pageseg_mode: "11", // SPARSE_TEXT for social media screenshots/posters
+        tessedit_pageseg_mode: "11",
         preserve_interword_spaces: "1"
       });
 
       const result = await worker.recognize(ocrCanvas);
 
-      // Filter noisy symbols and low-confidence fragments
       const cleanLines: Array<{ text: string; confidence: number }> = [];
       if (Array.isArray(result.data.lines) && result.data.lines.length > 0) {
         for (const line of result.data.lines) {
@@ -423,7 +442,6 @@ export function HomePortalClient({
         setClaimText((prev) =>
           prev.trim() ? prev.trim() + "\n\n" + extracted : extracted
         );
-        // Only auto-fill title when top line has high confidence and looks complete
         const topLine = cleanLines[0];
         if (
           !claimTitle.trim() &&
@@ -494,22 +512,56 @@ export function HomePortalClient({
 
   const handleSubmitCheck = async (e: React.FormEvent) => {
     e.preventDefault();
+    const cleanedText = claimText.trim();
+    const cleanedAccount = sourceAccount.trim();
+    const cleanedUrl = sourceUrl.trim();
+
+    // Auto-derive claim_title from first sentence if user left optional title blank
+    let derivedTitle = claimTitle.trim();
+    if (!derivedTitle) {
+      const firstLine = cleanedText.split(/\r?\n/)[0]?.trim() || "";
+      if (firstLine.length >= 6) {
+        derivedTitle = firstLine.slice(0, 140);
+      } else if (cleanedUrl) {
+        derivedTitle = ("Pemeriksaan tautan " + cleanedUrl).slice(0, 140);
+      } else if (cleanedAccount) {
+        derivedTitle = ("Pemeriksaan akun " + cleanedAccount).slice(0, 140);
+      }
+    }
+
+    const derivedText =
+      cleanedText.length >= 12
+        ? cleanedText
+        : [
+            cleanedText,
+            cleanedAccount ? "Akun: " + cleanedAccount : "",
+            cleanedUrl ? "Tautan: " + cleanedUrl : ""
+          ]
+            .filter(Boolean)
+            .join(" | ");
+
+    if (derivedTitle.length < 6 || derivedText.length < 12) {
+      pushToast(
+        "Masukkan narasi klaim minimal 12 karakter (atau tempel tautan/handle disertai konteks singkat).",
+        "error"
+      );
+      return;
+    }
+
     setSubmittingCheck(true);
     setCheckResult(null);
 
     try {
-      const payload = {
-        platform,
-        source_account: sourceAccount.trim(),
-        source_url: sourceUrl.trim(),
-        claim_title: claimTitle.trim(),
-        claim_text: claimText.trim()
-      };
-
       const res = await fetch("/api/check", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        body: JSON.stringify({
+          platform,
+          source_account: cleanedAccount,
+          source_url: cleanedUrl,
+          claim_title: derivedTitle,
+          claim_text: derivedText
+        })
       });
       const json = await res.json();
       if (!res.ok) {
@@ -525,7 +577,6 @@ export function HomePortalClient({
           "Kecocokan arsip ditemukan: status verifikasi resmi ditampilkan.",
           "success"
         );
-        // Optimistic update on local archive count if visible
         if (result.repository) {
           const matchedId = result.repository.id;
           setArchiveItems((prev) =>
@@ -555,6 +606,7 @@ export function HomePortalClient({
   };
 
   const applySamplePreset = (preset: "verified" | "phishing") => {
+    setActiveMode("text");
     if (preset === "verified") {
       setPlatform("Instagram");
       setSourceAccount("@bank_indonesia");
@@ -582,167 +634,97 @@ export function HomePortalClient({
   };
 
   const riskToneClass = (score: number): string => {
-    if (score >= 70) return "text-[#991B1B] bg-[#FEE2E2] border-[#991B1B]";
-    if (score >= 40) return "text-[#92400E] bg-[#FEF3C7] border-[#92400E]";
-    return "text-[#0F5132] bg-[#E8F5EE] border-[#0F5132]";
+    if (score >= 70)
+      return "text-status-manipulated-text bg-status-manipulated-bg border-status-manipulated-border";
+    if (score >= 40)
+      return "text-status-misleading-text bg-status-misleading-bg border-status-misleading-border";
+    return "text-status-verified-text bg-status-verified-bg border-status-verified-border";
   };
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-10">
-      {/* 1. Pita Indikator Transparansi Redaksi */}
+    <div className="w-full py-10 sm:py-12 flex flex-col gap-12 sm:gap-14">
+      {/* 1. Centered Modern Hero & Unified Omnibox Validator */}
       <section
-        aria-label="Pita indikator transparansi redaksi"
-        className="editorial-card border-t-2 border-t-editorial"
+        id="validator"
+        className="max-w-[1160px] w-full mx-auto px-4 sm:px-6 flex flex-col items-center gap-7 sm:gap-8"
       >
-        <div className="px-4 py-2.5 border-b border-rule flex flex-wrap items-center justify-between gap-2 bg-newsprint/70">
-          <div className="flex items-center gap-2">
-            <span className="inline-block w-2 h-2 bg-editorial" aria-hidden="true" />
-            <span className="font-mono text-[11px] font-semibold uppercase tracking-widest text-ink">
-              Indikator Transparansi Redaksi TilikFakta
-            </span>
+        <div className="flex flex-col items-center text-center gap-3.5">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-cobalt-tint border border-cobalt-border font-mono text-xs text-cobalt uppercase tracking-wider">
+            <span className="w-1.5 h-1.5 rounded-full bg-cobalt" aria-hidden="true" />
+            <span>Forensik Digital &amp; Arsip Terverifikasi</span>
             {stats.fallback_mode && (
-              <span className="font-mono text-[10px] px-1.5 py-0.5 border border-[#92400E]/40 bg-[#FEF3C7] text-[#92400E]">
-                Mode Pratinjau In-Memory
+              <span className="ml-1 text-[10px] text-status-misleading-text">
+                · Pratinjau In-Memory
               </span>
             )}
-          </div>
-          <div className="flex items-center gap-3 text-[11px] font-mono text-graphite">
-            <span>Pembaruan: {stats.last_updated_wib}</span>
-            <button
-              type="button"
-              onClick={refreshStats}
-              aria-label="Segarkan statistik redaksi"
-              className="inline-flex items-center gap-1 text-editorial hover:underline"
+          </span>
+          <h1 className="font-sans text-3xl sm:text-[44px] sm:leading-[50px] tracking-[-0.03em] font-bold text-obsidian text-balance max-w-3xl">
+            Validasi klaim media sosial dalam hitungan detik.
+          </h1>
+          <p className="font-sans text-sm sm:text-base text-slateink max-w-2xl leading-relaxed text-pretty">
+            Cocokkan pesan berantai, tautan mencurigakan, dan keaslian akun
+            terhadap repository terkurasi sebelum membagikan.
+          </p>
+        </div>
+
+        {/* Unified Modern Inspector Card */}
+        <div className="w-full bg-card border border-line rounded-[20px] shadow-ambient overflow-hidden">
+          {/* Top Bar inside Omnibox: Segmented Mode Tabs + Quick-Demo Pills */}
+          <div className="px-4 sm:px-6 py-3.5 border-b border-line bg-canvas/60 flex items-center justify-between gap-3 flex-wrap">
+            <div
+              className="flex items-center gap-1 flex-wrap"
+              role="tablist"
+              aria-label="Mode inspeksi klaim"
             >
-              <RefreshCw className="w-3 h-3" aria-hidden="true" />
-              <span>Segarkan</span>
-            </button>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 divide-x divide-rule">
-          <div className="p-4">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-graphite">
-              Klaim Terverifikasi
-            </p>
-            <p className="font-mono text-2xl font-semibold text-ink mt-1">
-              {stats.total_verified_claims}
-            </p>
-            <p className="text-xs text-graphite mt-0.5">
-              Tercatat di repository publik
-            </p>
-          </div>
-          <div className="p-4">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-graphite">
-              Akun &amp; Kanal Resmi
-            </p>
-            <p className="font-mono text-2xl font-semibold text-ink mt-1">
-              {stats.total_official_accounts}
-            </p>
-            <p className="text-xs text-graphite mt-0.5">
-              Rujukan instansi &amp; pers
-            </p>
-          </div>
-          <div className="p-4">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-graphite">
-              Hak Jawab Ditindaklanjuti
-            </p>
-            <p className="font-mono text-2xl font-semibold text-ink mt-1">
-              {stats.total_handled_replies}
-            </p>
-            <p className="text-xs text-graphite mt-0.5">
-              Klarifikasi tuntas ditinjau
-            </p>
-          </div>
-          <div className="p-4">
-            <p className="text-[11px] font-mono uppercase tracking-wider text-graphite">
-              Sinkronisasi Feed
-            </p>
-            <div className="flex items-center gap-2 mt-2">
-              <a
-                href="/rss.xml"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2 py-1 border border-rule text-xs font-mono text-ink hover:border-editorial hover:text-editorial"
-              >
-                <Rss className="w-3 h-3" aria-hidden="true" />
-                <span>RSS</span>
-              </a>
-              <a
-                href="/api/feed.json"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 px-2 py-1 border border-rule text-xs font-mono text-ink hover:border-editorial hover:text-editorial"
-              >
-                <FileJson className="w-3 h-3" aria-hidden="true" />
-                <span>JSON</span>
-              </a>
-            </div>
-            <p className="text-xs text-graphite mt-1">
-              Terbuka untuk mitra &amp; komunitas
-            </p>
-          </div>
-        </div>
-      </section>
-
-      {/* 2. Asymmetric Editorial Grid: Validator Cek Cepat + Sidebar Briefing */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
-        <div className="lg:col-span-8 space-y-6">
-          <div className="space-y-2 border-b border-rule pb-5">
-            <p className="font-mono text-xs uppercase tracking-[0.16em] text-editorial font-semibold">
-              Meja Pemeriksaan Klaim Publik
-            </p>
-            <h1 className="font-serif text-3xl sm:text-4xl font-bold tracking-tight text-ink leading-tight">
-              Periksa klaim media sosial sebelum ikut membagikan.
-            </h1>
-            <p className="text-sm sm:text-base text-graphite max-w-2xl leading-relaxed">
-              Tempel narasi pesan berantai, tautan unggahan, atau nama akun.
-              Sistem mencocokkan klaim terhadap arsip terverifikasi lebih dulu,
-              lalu memeriksa pola bahasa, pemendek URL, kemiripan domain, dan
-              direktori akun resmi.
-            </p>
-          </div>
-
-          <form
-            onSubmit={handleSubmitCheck}
-            className="editorial-card p-5 sm:p-6 space-y-5"
-          >
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-rule">
-              <h2 className="font-serif text-xl font-semibold text-ink">
-                Validator Cek Cepat
-              </h2>
-              <div className="flex flex-wrap items-center gap-2 text-xs">
-                <span className="text-graphite font-mono">Contoh uji:</span>
-                <button
-                  type="button"
-                  onClick={() => applySamplePreset("verified")}
-                  className="px-2 py-1 border border-rule font-mono text-[11px] text-[#0F5132] bg-[#E8F5EE] hover:border-[#0F5132]"
-                >
-                  Klaim Terverifikasi
-                </button>
-                <button
-                  type="button"
-                  onClick={() => applySamplePreset("phishing")}
-                  className="px-2 py-1 border border-rule font-mono text-[11px] text-[#991B1B] bg-[#FEE2E2] hover:border-[#991B1B]"
-                >
-                  Pesan Pemicu &amp; Domain Tiruan
-                </button>
-              </div>
+              {MODE_TABS.map((tab) => {
+                const isActive = activeMode === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isActive}
+                    onClick={() => handleModeChange(tab.id)}
+                    className={
+                      "px-3 py-1.5 rounded-lg font-sans text-xs transition-colors " +
+                      (isActive
+                        ? "bg-card border border-line font-semibold text-obsidian shadow-sm"
+                        : "border border-transparent text-slateink hover:text-obsidian")
+                    }
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="check-platform"
-                  className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
-                >
-                  Platform Sumber
-                </label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => applySamplePreset("verified")}
+                className="px-2.5 py-1 rounded-full bg-status-verified-bg text-status-verified-text border border-status-verified-border/70 font-sans text-xs font-medium hover:opacity-85 transition-opacity"
+              >
+                Isi Contoh Valid
+              </button>
+              <button
+                type="button"
+                onClick={() => applySamplePreset("phishing")}
+                className="px-2.5 py-1 rounded-full bg-status-manipulated-bg text-status-manipulated-text border border-status-manipulated-border/70 font-sans text-xs font-medium hover:opacity-85 transition-opacity"
+              >
+                Isi Contoh Hoaks
+              </button>
+            </div>
+          </div>
+
+          <form onSubmit={handleSubmitCheck} className="p-4 sm:p-6 flex flex-col gap-4">
+            {/* Sleek 3-Column Input Row */}
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-xs text-slateink">Platform</span>
                 <select
-                  id="check-platform"
                   value={platform}
                   onChange={(e) => setPlatform(e.target.value as PlatformType)}
-                  className="editorial-input"
+                  className="editorial-input py-2"
                   required
                 >
                   {PLATFORMS.map((p) => (
@@ -751,150 +733,178 @@ export function HomePortalClient({
                     </option>
                   ))}
                 </select>
-              </div>
+              </label>
 
-              <div className="space-y-1.5">
-                <label
-                  htmlFor="check-account"
-                  className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
-                >
-                  Nama atau Handle Akun (Opsional)
-                </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-xs text-slateink">
+                  Handle Akun
+                </span>
                 <input
-                  id="check-account"
+                  ref={accountInputRef}
                   type="text"
                   maxLength={120}
                   value={sourceAccount}
                   onChange={(e) => setSourceAccount(e.target.value)}
-                  placeholder="Contoh: @kemenkes_ri atau Info Bansos 2026"
-                  className="editorial-input"
+                  placeholder="@kemenkes_ri"
+                  className={
+                    "editorial-input py-2 " +
+                    (activeMode === "account"
+                      ? "ring-2 ring-cobalt/30 border-cobalt bg-card"
+                      : "")
+                  }
                 />
-              </div>
-            </div>
-
-            <div className="space-y-1.5">
-              <label
-                htmlFor="check-url"
-                className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
-              >
-                URL Postingan / Tautan dalam Pesan (Opsional)
               </label>
-              <input
-                id="check-url"
-                type="url"
-                value={sourceUrl}
-                onChange={(e) => setSourceUrl(e.target.value)}
-                placeholder="https://contoh-tautan.com/berita atau https://bit.ly/..."
-                className="editorial-input font-mono text-xs sm:text-sm"
-              />
-            </div>
 
-            <div className="space-y-1.5">
-              <label
-                htmlFor="check-title"
-                className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
-              >
-                Judul atau Ringkasan Klaim
+              <label className="flex flex-col gap-1">
+                <span className="font-mono text-xs text-slateink">
+                  Tautan Opsional
+                </span>
+                <input
+                  ref={urlInputRef}
+                  type="url"
+                  value={sourceUrl}
+                  onChange={(e) => setSourceUrl(e.target.value)}
+                  placeholder="https://..."
+                  className={
+                    "editorial-input py-2 font-mono text-xs sm:text-sm " +
+                    (activeMode === "url"
+                      ? "ring-2 ring-cobalt/30 border-cobalt bg-card"
+                      : "")
+                  }
+                />
               </label>
-              <input
-                id="check-title"
-                type="text"
-                required
-                minLength={6}
-                maxLength={255}
-                value={claimTitle}
-                onChange={(e) => setClaimTitle(e.target.value)}
-                placeholder="Tuliskan inti klaim dalam satu kalimat singkat"
-                className="editorial-input"
-              />
             </div>
 
-            <div className="space-y-1.5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <label
-                  htmlFor="check-text"
-                  className="block text-xs font-mono uppercase tracking-wider text-ink font-medium"
-                >
-                  Teks Narasi Lengkap
-                </label>
-                <span className="text-[11px] font-mono text-graphite">
+            {/* Optional Claim Title Input (auto-filled from text if left empty) */}
+            <label className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-mono text-xs text-slateink">
+                  Judul / Ringkasan Klaim (Opsional)
+                </span>
+                <span className="font-mono text-[11px] text-slateink/80">
                   Normalisasi slang &amp; leetspeak aktif
                 </span>
               </div>
-              <textarea
-                id="check-text"
-                rows={4}
-                required
-                minLength={12}
-                maxLength={5000}
-                value={claimText}
-                onChange={(e) => setClaimText(e.target.value)}
-                placeholder="Salin pesan berantai, takarir unggahan, atau transkrip klaim yang ingin diperiksa..."
-                className="editorial-input"
+              <input
+                type="text"
+                maxLength={255}
+                value={claimTitle}
+                onChange={(e) => setClaimTitle(e.target.value)}
+                placeholder="Kosongkan untuk otomatis memakai kalimat pertama narasi"
+                className="editorial-input py-2"
               />
-            </div>
+            </label>
 
-            {/* Ephemeral Screenshot OCR Box (Zero Storage) */}
-            <div className="border border-dashed border-rule bg-newsprint/80 p-4 space-y-2.5">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider font-semibold text-ink">
-                    <FileImage className="w-4 h-4 text-editorial" aria-hidden="true" />
-                    <span>Unggah Tangkapan Layar Ephemeral (Baca Teks OCR)</span>
+            {/* Main Clean Textarea */}
+            <textarea
+              ref={textInputRef}
+              rows={4}
+              maxLength={5000}
+              value={claimText}
+              onChange={(e) => setClaimText(e.target.value)}
+              placeholder="Tempel narasi pesan berantai, takarir unggahan, atau gunakan Scan Screenshot OCR di bawah..."
+              className="editorial-input resize-y min-h-[104px]"
+            />
+
+            {/* Expanded OCR Ephemeral Dropzone when OCR tab active OR OCR feedback visible */}
+            {(activeMode === "ocr" || ocrLoading || ephemeralSummary) && (
+              <div className="rounded-queue border border-dashed border-cobalt-border bg-cobalt-tint/40 p-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div className="space-y-0.5">
+                    <p className="text-xs font-semibold text-obsidian">
+                      Pemindai Teks Screenshot Ephemeral (AI OCR + Fallback Browser)
+                    </p>
+                    <p className="text-xs text-slateink">
+                      Teks diekstrak sementara di memori lalu gambar langsung
+                      dibuang tanpa disimpan ke disk, Vercel Blob, maupun
+                      database.
+                    </p>
                   </div>
-                  <p className="text-xs text-graphite leading-relaxed">
-                    Gambar diproses sementara di memori browser Anda untuk
-                    mengekstrak teks, lalu langsung dibuang tanpa disimpan ke
-                    server atau database.
-                  </p>
+                  <button
+                    type="button"
+                    disabled={ocrLoading}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="editorial-btn-secondary text-xs py-2 px-3.5 shrink-0"
+                  >
+                    {ocrLoading ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin text-cobalt" aria-hidden="true" />
+                        <span>Memindai ({ocrProgress}%)</span>
+                      </>
+                    ) : (
+                      <>
+                        <ImagePlus className="w-3.5 h-3.5 text-cobalt" aria-hidden="true" />
+                        <span>Pilih File Gambar</span>
+                      </>
+                    )}
+                  </button>
                 </div>
 
-                <label className="editorial-btn-secondary text-xs py-2 px-3 cursor-pointer shrink-0">
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    accept="image/png,image/jpeg,image/webp"
-                    onChange={handleEphemeralScreenshot}
-                    disabled={ocrLoading}
-                    className="sr-only"
-                  />
-                  {ocrLoading ? (
-                    <>
-                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                      <span>Membaca ({ocrProgress}%)</span>
-                    </>
-                  ) : (
-                    <span>Pilih Gambar</span>
-                  )}
-                </label>
-              </div>
+                <div className="flex items-start gap-2 rounded-lg bg-status-misleading-bg border border-status-misleading-border px-3 py-2 text-xs text-status-misleading-text">
+                  <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
+                  <span>
+                    Privasi UU PDP No. 27 Tahun 2022: Sensor nomor telepon, NIK,
+                    wajah, dan identitas pribadi warga sipil pada screenshot
+                    sebelum dipindai.
+                  </span>
+                </div>
 
-              <div className="flex items-start gap-2 bg-[#FEF3C7] border border-[#92400E]/30 px-3 py-2 text-xs text-[#92400E]">
-                <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  Peringatan privasi (UU PDP No. 27 Tahun 2022): Sensor atau
-                  tutup nomor telepon, NIK, wajah, dan identitas pribadi warga
-                  sipil pada tangkapan layar sebelum mengunggah.
+                {ephemeralSummary && (
+                  <p className="rounded-lg bg-status-verified-bg border border-status-verified-border px-3 py-2 font-mono text-xs text-status-verified-text">
+                    {ephemeralSummary}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {/* Hidden Ephemeral File Input */}
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              onChange={handleEphemeralScreenshot}
+              disabled={ocrLoading}
+              className="sr-only"
+              aria-label="Unggah tangkapan layar OCR ephemeral"
+            />
+
+            {/* Bottom Utility Bar */}
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3">
+                <button
+                  type="button"
+                  disabled={ocrLoading}
+                  onClick={() => {
+                    setActiveMode("ocr");
+                    fileInputRef.current?.click();
+                  }}
+                  className="inline-flex items-center gap-2 px-3.5 py-2 rounded-control bg-card border border-line font-sans text-xs font-medium text-obsidian hover:bg-canvas hover:border-line-strong transition-colors disabled:opacity-50"
+                >
+                  {ocrLoading ? (
+                    <Loader2 className="w-4 h-4 animate-spin text-cobalt" aria-hidden="true" />
+                  ) : (
+                    <ImagePlus className="w-4 h-4 text-slateink" aria-hidden="true" />
+                  )}
+                  <span>
+                    {ocrLoading
+                      ? "Membaca OCR (" + ocrProgress + "%)..."
+                      : "Upload Screenshot (OCR Ephemeral)"}
+                  </span>
+                </button>
+
+                <span
+                  className="inline-flex items-center gap-1.5 font-sans text-xs text-slateink"
+                  title="Gambar diproses ephemeral di memori dan tidak disimpan sesuai UU PDP No. 27 Tahun 2022. Hasil pre-screening bersifat indikatif."
+                >
+                  <ShieldCheck className="w-4 h-4 text-cobalt shrink-0" aria-hidden="true" />
+                  <span>Privasi UU PDP &middot; Indikatif Non-Vonis</span>
                 </span>
               </div>
 
-              {ephemeralSummary && (
-                <p className="text-xs font-mono text-editorial bg-[#E8F5EE] border border-[#0F5132]/30 px-3 py-2">
-                  {ephemeralSummary}
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-              <p className="text-xs text-graphite leading-snug max-w-md">
-                Pre-screening otomatis memberi indikasi awal bersifat edukatif
-                pada isi klaim dan tidak memvonis pemilik akun. Status final
-                hanya ditetapkan oleh verifikator redaksi.
-              </p>
               <button
                 type="submit"
                 disabled={submittingCheck || ocrLoading}
-                className="editorial-btn-primary shrink-0 px-6 py-3"
+                className="editorial-btn-primary px-5 py-2.5 shrink-0"
               >
                 {submittingCheck ? (
                   <>
@@ -903,444 +913,466 @@ export function HomePortalClient({
                   </>
                 ) : (
                   <>
-                    <Search className="w-4 h-4" aria-hidden="true" />
-                    <span>Periksa Klaim Sekarang</span>
+                    <span>Periksa Klaim</span>
+                    <ArrowRight className="w-4 h-4" aria-hidden="true" />
                   </>
                 )}
               </button>
             </div>
-          </form>
 
-          {/* Validator Result Panel */}
-          {checkResult && (
-            <div
-              aria-live="polite"
-              className="editorial-card border-l-4 border-l-editorial p-5 sm:p-6 space-y-4"
-            >
-              {checkResult.match_type === "REPOSITORY_VERIFIED_MATCH" &&
-                checkResult.repository && (
+            {/* Live Inspection Result Panel */}
+            {checkResult && (
+              <div
+                aria-live="polite"
+                className="mt-2 p-5 rounded-queue bg-forensic border border-line space-y-4"
+              >
+                {checkResult.match_type === "REPOSITORY_VERIFIED_MATCH" &&
+                  checkResult.repository && (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+                        <div className="space-y-0.5">
+                          <span className="font-mono text-[11px] uppercase tracking-wider text-status-verified-text font-semibold">
+                            Kecocokan Repository Terverifikasi
+                          </span>
+                          <p className="font-mono text-xs text-slateink tabular-nums">
+                            {checkResult.repository.report_code} &middot; Dicek{" "}
+                            {checkResult.repository.check_count} kali
+                          </p>
+                        </div>
+                        <StatusStamp
+                          status={checkResult.repository.category_status}
+                          size="lg"
+                        />
+                      </div>
+
+                      <h3 className="font-sans text-lg font-bold text-obsidian">
+                        {checkResult.repository.claim_title}
+                      </h3>
+
+                      <p className="text-sm text-obsidian leading-relaxed bg-card p-4 rounded-control border border-line">
+                        {checkResult.repository.verification_summary}
+                      </p>
+
+                      {checkResult.repository.evidence_links.length > 0 && (
+                        <div className="space-y-1.5">
+                          <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-slateink">
+                            Bukti Pembanding Resmi
+                          </h4>
+                          <ul className="space-y-1">
+                            {checkResult.repository.evidence_links.map((link) => (
+                              <li key={link}>
+                                <a
+                                  href={link}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1.5 text-xs font-mono text-cobalt hover:underline break-all"
+                                >
+                                  <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                                  <span>{link}</span>
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        </div>
+                      )}
+
+                      <div className="pt-1 flex flex-wrap gap-2">
+                        <Link
+                          href={"/laporan/" + checkResult.repository.report_code}
+                          className="editorial-btn-primary text-xs py-2 px-3.5"
+                        >
+                          <span>Buka Laporan Mandiri</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setActiveReport(checkResult.repository || null)
+                          }
+                          className="editorial-btn-secondary text-xs py-2 px-3.5"
+                        >
+                          <span>Kartu Ringkasan &amp; Kode Embed</span>
+                        </button>
+                      </div>
+                    </>
+                  )}
+
+                {checkResult.match_type === "FALSE_CONTEXT_INDICATION" && (
                   <>
-                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-rule">
-                      <div className="space-y-0.5">
-                        <span className="font-mono text-[11px] uppercase tracking-wider text-editorial font-semibold">
-                          Kecocokan Repository Terverifikasi
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+                      <div>
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-status-misleading-text font-semibold">
+                          Indikasi Perubahan Konteks (Pre-Screening)
                         </span>
-                        <p className="font-mono text-xs text-graphite">
-                          Kode Arsip: {checkResult.repository.report_code} |
-                          Dicek {checkResult.repository.check_count} kali
+                        <p className="font-mono text-xs text-slateink tabular-nums">
+                          Nomor Antrean:{" "}
+                          {checkResult.queued_report?.report_code || "-"}
                         </p>
                       </div>
-                      <StatusStamp
-                        status={checkResult.repository.category_status}
-                        size="lg"
-                      />
+                      <StatusStamp status="KONTEKS_KELIRU" size="lg" />
+                    </div>
+                    <p className="text-sm text-obsidian leading-relaxed">
+                      {checkResult.message}
+                    </p>
+                    {checkResult.related_verified_report && (
+                      <div className="p-3.5 rounded-control bg-status-misleading-bg border border-status-misleading-border space-y-1.5">
+                        <p className="font-mono text-[11px] uppercase text-status-misleading-text font-semibold">
+                          Arsip Terverifikasi Terkait (
+                          {checkResult.related_verified_report.report_code})
+                        </p>
+                        <p className="text-sm font-semibold text-obsidian">
+                          {checkResult.related_verified_report.claim_title}
+                        </p>
+                        <Link
+                          href={
+                            "/laporan/" +
+                            checkResult.related_verified_report.report_code
+                          }
+                          className="inline-flex items-center gap-1 text-xs font-mono text-cobalt hover:underline"
+                        >
+                          <span>Lihat perbandingan di laporan asli</span>
+                          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                        </Link>
+                      </div>
+                    )}
+                  </>
+                )}
+
+                {checkResult.match_type === "PRE_SCREENING_QUEUED" && (
+                  <>
+                    <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
+                      <div>
+                        <span className="font-mono text-[11px] uppercase tracking-wider text-slateink font-semibold">
+                          Hasil Pre-Screening Otomatis (Non-Vonis)
+                        </span>
+                        <p className="font-mono text-xs text-obsidian mt-0.5 tabular-nums">
+                          Antrean Moderasi:{" "}
+                          <strong>
+                            {checkResult.queued_report?.report_code || "-"}
+                          </strong>
+                        </p>
+                      </div>
+                      <div
+                        className={
+                          "px-3 py-1 rounded-full border font-mono text-xs font-semibold tabular-nums " +
+                          riskToneClass(checkResult.analysis.risk_score)
+                        }
+                      >
+                        Skor Risiko: {checkResult.analysis.risk_score}/100
+                      </div>
                     </div>
 
-                    <h3 className="font-serif text-xl font-bold text-ink">
-                      {checkResult.repository.claim_title}
-                    </h3>
-
-                    <p className="text-sm text-ink leading-relaxed bg-newsprint p-4 border border-rule">
-                      {checkResult.repository.verification_summary}
+                    <p className="text-sm text-obsidian leading-relaxed">
+                      {checkResult.message}
                     </p>
 
-                    {checkResult.repository.evidence_links.length > 0 && (
-                      <div className="space-y-2">
-                        <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-ink">
-                          Bukti Pembanding Resmi
-                        </h4>
-                        <ul className="space-y-1.5">
-                          {checkResult.repository.evidence_links.map((link) => (
-                            <li key={link}>
-                              <a
-                                href={link}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1.5 text-xs font-mono text-editorial hover:underline break-all"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                                <span>{link}</span>
-                              </a>
+                    <div className="space-y-2">
+                      <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-slateink">
+                        Sinyal Forensik Teks, Tautan &amp; Akun (
+                        {checkResult.analysis.triggers.length})
+                      </h4>
+                      {checkResult.analysis.triggers.length === 0 ? (
+                        <p className="text-xs text-slateink bg-card border border-line rounded-control p-3">
+                          Tidak terdeteksi kata pemicu urgensi, pemendek URL,
+                          indikasi domain tiruan, maupun akun tiruan pada
+                          pemeriksaan awal. Klaim masuk antrean untuk triangulasi
+                          bukti verifikator.
+                        </p>
+                      ) : (
+                        <ul className="space-y-2">
+                          {checkResult.analysis.triggers.map((trig, idx) => (
+                            <li
+                              key={trig.type + "-" + idx}
+                              className="p-3 rounded-control bg-card border border-line text-xs space-y-1"
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-semibold text-obsidian flex items-center gap-1.5">
+                                  <ShieldAlert
+                                    className="w-3.5 h-3.5 text-status-manipulated-text shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  <span>{trig.label}</span>
+                                </span>
+                                <span className="font-mono text-[11px] px-2 py-0.5 rounded-full bg-canvas border border-line text-slateink shrink-0">
+                                  +{trig.weight} bobot
+                                </span>
+                              </div>
+                              <p className="text-slateink leading-relaxed">
+                                {trig.detail}
+                              </p>
+                              {trig.officialReferenceUrl && (
+                                <a
+                                  href={trig.officialReferenceUrl}
+                                  target={
+                                    trig.officialReferenceUrl.startsWith("http")
+                                      ? "_blank"
+                                      : undefined
+                                  }
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-1 font-mono text-cobalt hover:underline"
+                                >
+                                  <span>
+                                    Rujukan resmi:{" "}
+                                    {trig.officialHandle ||
+                                      trig.officialReferenceUrl}
+                                  </span>
+                                  <ExternalLink className="w-3 h-3" aria-hidden="true" />
+                                </a>
+                              )}
                             </li>
                           ))}
                         </ul>
-                      </div>
-                    )}
-
-                    <div className="pt-2 flex flex-wrap gap-2">
-                      <Link
-                        href={"/laporan/" + checkResult.repository.report_code}
-                        className="editorial-btn-primary text-xs py-2 px-3.5"
-                      >
-                        <span>Buka Halaman Laporan Mandiri</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Link>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setActiveReport(checkResult.repository || null)
-                        }
-                        className="editorial-btn-secondary text-xs py-2 px-3.5"
-                      >
-                        <span>Kartu Ringkasan &amp; Kode Embed</span>
-                      </button>
+                      )}
                     </div>
+
+                    <p className="text-[11px] font-mono text-slateink pt-2 border-t border-line">
+                      Fingerprint Kanonik:{" "}
+                      {checkResult.analysis.normalized_fingerprint.slice(0, 24)}...
+                    </p>
                   </>
                 )}
-
-              {checkResult.match_type === "FALSE_CONTEXT_INDICATION" && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-rule">
-                    <div>
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[#92400E] font-semibold">
-                        Indikasi Perubahan Konteks (Pre-Screening)
-                      </span>
-                      <p className="font-mono text-xs text-graphite">
-                        Nomor Antrean:{" "}
-                        {checkResult.queued_report?.report_code || "-"}
-                      </p>
-                    </div>
-                    <StatusStamp status="KONTEKS_KELIRU" size="lg" />
-                  </div>
-                  <p className="text-sm text-ink leading-relaxed">
-                    {checkResult.message}
-                  </p>
-                  {checkResult.related_verified_report && (
-                    <div className="p-3.5 bg-[#FEF3C7]/60 border border-[#92400E]/30 space-y-1.5">
-                      <p className="font-mono text-[11px] uppercase text-[#92400E] font-semibold">
-                        Arsip Terverifikasi Terkait (
-                        {checkResult.related_verified_report.report_code})
-                      </p>
-                      <p className="text-sm font-medium text-ink">
-                        {checkResult.related_verified_report.claim_title}
-                      </p>
-                      <Link
-                        href={
-                          "/laporan/" +
-                          checkResult.related_verified_report.report_code
-                        }
-                        className="inline-flex items-center gap-1 text-xs font-mono text-editorial hover:underline"
-                      >
-                        <span>Lihat perbandingan di laporan asli</span>
-                        <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
-                      </Link>
-                    </div>
-                  )}
-                </>
-              )}
-
-              {checkResult.match_type === "PRE_SCREENING_QUEUED" && (
-                <>
-                  <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-rule">
-                    <div>
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-graphite font-semibold">
-                        Hasil Pre-Screening Otomatis (Non-Vonis)
-                      </span>
-                      <p className="font-mono text-xs text-ink mt-0.5">
-                        Antrean Moderasi:{" "}
-                        <strong>
-                          {checkResult.queued_report?.report_code || "-"}
-                        </strong>
-                      </p>
-                    </div>
-                    <div
-                      className={
-                        "px-3 py-1.5 border font-mono text-sm font-semibold " +
-                        riskToneClass(checkResult.analysis.risk_score)
-                      }
-                    >
-                      Indikator Risiko: {checkResult.analysis.risk_score}/100
-                    </div>
-                  </div>
-
-                  <p className="text-sm text-ink leading-relaxed">
-                    {checkResult.message}
-                  </p>
-
-                  <div className="space-y-2">
-                    <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-ink">
-                      Temuan Forensik Teks, Tautan &amp; Akun (
-                      {checkResult.analysis.triggers.length})
-                    </h4>
-                    {checkResult.analysis.triggers.length === 0 ? (
-                      <p className="text-xs text-graphite bg-newsprint border border-rule p-3">
-                        Tidak terdeteksi kata pemicu urgensi, pemendek URL,
-                        indikasi domain tiruan, maupun akun tiruan pada
-                        pemeriksaan awal. Klaim tetap masuk antrean untuk
-                        triangulasi bukti oleh verifikator.
-                      </p>
-                    ) : (
-                      <ul className="space-y-2">
-                        {checkResult.analysis.triggers.map((trig, idx) => (
-                          <li
-                            key={trig.type + "-" + idx}
-                            className="p-3 bg-newsprint border border-rule text-xs space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-semibold text-ink flex items-center gap-1.5">
-                                <ShieldAlert
-                                  className="w-3.5 h-3.5 text-[#991B1B]"
-                                  aria-hidden="true"
-                                />
-                                <span>{trig.label}</span>
-                              </span>
-                              <span className="font-mono text-[11px] px-1.5 py-0.5 bg-paper border border-rule text-graphite">
-                                +{trig.weight} bobot
-                              </span>
-                            </div>
-                            <p className="text-graphite leading-relaxed">
-                              {trig.detail}
-                            </p>
-                            {trig.officialReferenceUrl && (
-                              <a
-                                href={trig.officialReferenceUrl}
-                                target={
-                                  trig.officialReferenceUrl.startsWith("http")
-                                    ? "_blank"
-                                    : undefined
-                                }
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 font-mono text-editorial hover:underline"
-                              >
-                                <span>
-                                  Rujukan resmi:{" "}
-                                  {trig.officialHandle ||
-                                    trig.officialReferenceUrl}
-                                </span>
-                                <ExternalLink className="w-3 h-3" aria-hidden="true" />
-                              </a>
-                            )}
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-                  </div>
-
-                  <p className="text-[11px] font-mono text-graphite pt-2 border-t border-rule">
-                    Fingerprint Kanonik:{" "}
-                    {checkResult.analysis.normalized_fingerprint.slice(0, 24)}...
-                  </p>
-                </>
-              )}
-            </div>
-          )}
+              </div>
+            )}
+          </form>
         </div>
-
-        {/* Right Editorial Rail */}
-        <aside className="lg:col-span-4 space-y-5">
-          <div className="editorial-card p-5 space-y-3">
-            <h2 className="font-serif text-lg font-semibold text-ink border-b border-rule pb-2">
-              Prinsip Anti-False Positive
-            </h2>
-            <p className="text-sm text-graphite leading-relaxed">
-              Klaim yang sudah diverifikasi sebagai{" "}
-              <strong className="text-[#0F5132]">TERVERIFIKASI</strong> oleh
-              meja redaksi akan langsung menampilkan status fakta beserta bukti
-              resminya ketika diperiksa ulang oleh pembaca lain.
-            </p>
-            <p className="text-sm text-graphite leading-relaxed">
-              Jika tautan atau materi visual serupa beredar ulang dengan narasi
-              berbeda, sistem menandainya sebagai indikasi{" "}
-              <strong className="text-[#92400E]">KONTEKS KELIRU</strong> untuk
-              ditinjau ulang.
-            </p>
-          </div>
-
-          <div className="editorial-card p-5 space-y-3">
-            <h2 className="font-serif text-lg font-semibold text-ink border-b border-rule pb-2">
-              Perangkat Literasi &amp; Rujukan
-            </h2>
-            <div className="space-y-2.5">
-              <Link
-                href="/directory"
-                className="flex items-start gap-3 p-3 border border-rule bg-newsprint/50 hover:border-editorial transition-colors"
-              >
-                <ShieldCheck
-                  className="w-5 h-5 text-editorial shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    Direktori Akun Resmi
-                  </p>
-                  <p className="text-xs text-graphite mt-0.5">
-                    Cocokkan handle instansi pemerintah, layanan publik, dan
-                    media terverifikasi Dewan Pers.
-                  </p>
-                </div>
-              </Link>
-
-              <Link
-                href="/simulasi"
-                className="flex items-start gap-3 p-3 border border-rule bg-newsprint/50 hover:border-editorial transition-colors"
-              >
-                <CheckSquare
-                  className="w-5 h-5 text-editorial shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    Simulasi Tebak Fakta vs Manipulasi
-                  </p>
-                  <p className="text-xs text-graphite mt-0.5">
-                    Uji ketelitian membaca 5 studi kasus terverifikasi dari
-                    arsip redaksi.
-                  </p>
-                </div>
-              </Link>
-
-              <Link
-                href="/metodologi"
-                className="flex items-start gap-3 p-3 border border-rule bg-newsprint/50 hover:border-editorial transition-colors"
-              >
-                <BookOpen
-                  className="w-5 h-5 text-editorial shrink-0 mt-0.5"
-                  aria-hidden="true"
-                />
-                <div>
-                  <p className="text-sm font-semibold text-ink">
-                    Metodologi &amp; Pedoman Hukum
-                  </p>
-                  <p className="text-xs text-graphite mt-0.5">
-                    Pelajari kriteria 6 status cek fakta, bobot forensik URL,
-                    dan kepatuhan UU ITE/UU PDP.
-                  </p>
-                </div>
-              </Link>
-            </div>
-          </div>
-
-          <div className="editorial-card p-5 bg-editorial text-newsprint space-y-2">
-            <div className="flex items-center gap-2 font-mono text-xs uppercase tracking-wider text-newsprint/80">
-              <Info className="w-4 h-4" aria-hidden="true" />
-              <span>Standar Verifikasi Ganda</span>
-            </div>
-            <p className="font-serif text-lg font-semibold leading-snug">
-              Setiap laporan arsip wajib memuat minimal dua tautan bukti
-              pembanding yang dapat diakses publik.
-            </p>
-            <p className="text-xs text-newsprint/80 leading-relaxed">
-              Menemukan tautan rujukan yang sudah mati atau perlu klarifikasi?
-              Gunakan tombol Lapor Tautan Mati atau Formulir Hak Jawab pada
-              setiap halaman laporan.
-            </p>
-          </div>
-        </aside>
       </section>
 
-      {/* 3. Katalog Arsip Cek Fakta Publik */}
+      {/* 2. Bento Grid Transparency & Quick Tools Strip (4 Modern Bento Cards) */}
+      <section
+        aria-label="Ringkasan Transparansi & Perangkat"
+        className="max-w-[1160px] w-full mx-auto px-4 sm:px-6 space-y-3"
+      >
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+          {/* Card 1: Klaim Terverifikasi */}
+          <article className="h-full bg-card border border-line rounded-card p-5 shadow-ambient flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-sans text-xs font-medium text-slateink">
+                Klaim Terverifikasi
+              </span>
+              <FileCheck2
+                className="w-4 h-4 text-status-verified-text shrink-0"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="flex items-baseline justify-between gap-2 flex-wrap">
+              <span className="font-sans text-4xl font-bold tracking-[-0.03em] text-obsidian tabular-nums">
+                {stats.total_verified_claims}
+              </span>
+              <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-status-verified-bg text-status-verified-text font-mono text-[11px] font-medium">
+                +100% Bukti Ganda
+              </span>
+            </div>
+          </article>
+
+          {/* Card 2: Direktori Akun Resmi */}
+          <article className="h-full bg-card border border-line rounded-card p-5 shadow-ambient flex flex-col justify-between gap-4">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-sans text-xs font-medium text-slateink">
+                Direktori Akun Resmi
+              </span>
+              <BadgeCheck
+                className="w-4 h-4 text-cobalt shrink-0"
+                aria-hidden="true"
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="font-sans text-4xl font-bold tracking-[-0.03em] text-obsidian tabular-nums">
+                {stats.total_official_accounts}
+              </span>
+              <Link
+                href="/directory"
+                className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-cobalt hover:underline"
+              >
+                <span>Cek Akun Instansi</span>
+                <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </Link>
+            </div>
+          </article>
+
+          {/* Card 3: Simulasi Literasi */}
+          <article className="h-full bg-card border border-line rounded-card p-5 shadow-ambient flex flex-col justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <span className="font-sans text-xs font-semibold text-cobalt">
+                Simulasi Literasi
+              </span>
+              <p className="font-sans text-sm font-medium text-obsidian leading-snug">
+                Uji ketelitianmu membedakan fakta &amp; manipulasi
+              </p>
+            </div>
+            <div>
+              <Link
+                href="/simulasi"
+                className="inline-flex items-center justify-center px-3.5 py-1.5 rounded-control bg-cobalt-tint border border-cobalt-border font-sans text-xs font-semibold text-cobalt hover:bg-cobalt hover:text-card transition-colors"
+              >
+                Mulai Kuis
+              </Link>
+            </div>
+          </article>
+
+          {/* Card 4: Pedoman & Hak Jawab */}
+          <article className="h-full bg-card border border-line rounded-card p-5 shadow-ambient flex flex-col justify-between gap-4">
+            <div className="flex flex-col gap-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-sans text-xs font-medium text-slateink">
+                  Pedoman &amp; Hak Jawab
+                </span>
+                <span className="font-mono text-[11px] text-slateink tabular-nums">
+                  {stats.total_handled_replies} tuntas
+                </span>
+              </div>
+              <p className="font-sans text-sm font-medium text-obsidian leading-snug">
+                Standar IFCN, UU ITE Pasal 27A &amp; UU PDP
+              </p>
+            </div>
+            <Link
+              href="/metodologi"
+              className="inline-flex items-center gap-1 font-sans text-xs font-semibold text-obsidian hover:text-cobalt transition-colors"
+            >
+              <span>Pelajari Metodologi</span>
+              <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+            </Link>
+          </article>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] font-mono text-slateink">
+          <span>
+            Pembaruan transparansi redaksi: {stats.last_updated_wib}
+          </span>
+          <button
+            type="button"
+            onClick={refreshStats}
+            className="inline-flex items-center gap-1 text-cobalt hover:underline"
+          >
+            <RefreshCw className="w-3 h-3" aria-hidden="true" />
+            <span>Segarkan Statistik</span>
+          </button>
+        </div>
+      </section>
+
+      {/* 3. Curated Fact-Check Archive Section (3-Column Modern Card Grid) */}
       <section
         id="arsip"
         aria-labelledby="arsip-heading"
-        className="space-y-5 pt-4 border-t-2 border-ink"
+        className="max-w-[1160px] w-full mx-auto px-4 sm:px-6 flex flex-col gap-6"
       >
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
-          <div>
-            <p className="font-mono text-xs uppercase tracking-widest text-editorial font-semibold">
-              Repository Pengetahuan Terpublikasi
-            </p>
-            <h2
-              id="arsip-heading"
-              className="font-serif text-2xl sm:text-3xl font-bold text-ink mt-1"
-            >
-              Katalog Arsip Cek Fakta ({archiveTotal})
-            </h2>
-          </div>
-
-          <div className="flex flex-col sm:flex-row gap-2.5 w-full md:w-auto">
-            <div className="relative flex-1 sm:w-72">
-              <Search
-                className="w-4 h-4 text-graphite absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari kata kunci atau kode VLD..."
-                aria-label="Cari arsip cek fakta"
-                className="editorial-input pl-9"
-              />
+        {/* Header Bar: Title + Pill Filters + Rounded Search & Platform */}
+        <div className="flex flex-col gap-4">
+          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <h2
+                id="arsip-heading"
+                className="font-sans text-2xl font-bold tracking-[-0.02em] text-obsidian"
+              >
+                Arsip Cek Fakta Terbaru
+              </h2>
+              <span className="px-2.5 py-0.5 rounded-full bg-card border border-line font-mono text-xs text-slateink tabular-nums">
+                {archiveTotal}
+              </span>
             </div>
 
-            <select
-              value={selectedPlatform}
-              onChange={(e) => setSelectedPlatform(e.target.value)}
-              aria-label="Filter platform"
-              className="editorial-input sm:w-40"
-            >
-              <option value="ALL">Semua Platform</option>
-              {PLATFORMS.map((p) => (
-                <option key={p} value={p}>
-                  {p}
-                </option>
-              ))}
-            </select>
+            <div className="flex flex-wrap sm:flex-nowrap items-center gap-2">
+              <label className="relative flex-1 sm:w-64">
+                <span className="sr-only">Cari arsip cek fakta</span>
+                <Search
+                  className="w-4 h-4 text-slateink absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
+                <input
+                  type="search"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari kode VLD atau klaim..."
+                  className="w-full pl-9 pr-3 py-1.5 rounded-full bg-card border border-line text-xs sm:text-sm text-obsidian placeholder:text-slateink/60 focus:border-cobalt focus:ring-1 focus:ring-cobalt focus:outline-none"
+                />
+              </label>
 
+              <select
+                value={selectedPlatform}
+                onChange={(e) => setSelectedPlatform(e.target.value)}
+                aria-label="Filter platform"
+                className="px-3 py-1.5 rounded-full bg-card border border-line text-xs text-obsidian focus:border-cobalt focus:outline-none"
+              >
+                <option value="ALL">Semua Platform</option>
+                {PLATFORMS.map((p) => (
+                  <option key={p} value={p}>
+                    {p}
+                  </option>
+                ))}
+              </select>
+
+              <button
+                type="button"
+                onClick={() =>
+                  fetchArchive({
+                    q: searchQuery.trim(),
+                    category: selectedCategory,
+                    platform: selectedPlatform,
+                    offset: 0,
+                    append: false
+                  })
+                }
+                aria-label="Segarkan arsip terbaru"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-card border border-line text-xs font-medium text-obsidian hover:border-line-strong hover:bg-canvas transition-colors"
+              >
+                <RefreshCw className="w-3.5 h-3.5 text-slateink" aria-hidden="true" />
+                <span>Segarkan</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Sleek Pill Filter Tabs */}
+          <div
+            className="flex items-center gap-1.5 flex-wrap"
+            role="tablist"
+            aria-label="Filter status verifikasi"
+          >
             <button
               type="button"
-              onClick={() =>
-                fetchArchive({
-                  q: searchQuery.trim(),
-                  category: selectedCategory,
-                  platform: selectedPlatform,
-                  offset: 0,
-                  append: false
-                })
+              onClick={() => setSelectedCategory("ALL")}
+              className={
+                "px-3 py-1.5 rounded-full font-sans text-xs font-medium transition-colors " +
+                (selectedCategory === "ALL"
+                  ? "bg-obsidian text-card"
+                  : "bg-card border border-line text-slateink hover:text-obsidian hover:border-line-strong")
               }
-              aria-label="Segarkan daftar arsip terbaru"
-              className="editorial-btn-secondary text-xs py-2 px-3 shrink-0"
             >
-              <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Terbaru</span>
+              Semua
             </button>
+            {CATEGORY_STATUSES.map((cat: CategoryStatus) => {
+              const meta = CATEGORY_META[cat];
+              const active = selectedCategory === cat;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  onClick={() => setSelectedCategory(cat)}
+                  className={
+                    "px-3 py-1.5 rounded-full font-sans text-xs font-medium transition-colors " +
+                    (active
+                      ? "bg-obsidian text-card"
+                      : "bg-card border border-line text-slateink hover:text-obsidian hover:border-line-strong")
+                  }
+                >
+                  {meta.label.replace(" (Fakta)", "")}
+                </button>
+              );
+            })}
           </div>
         </div>
 
-        {/* 6 Category Filter Pills */}
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Filter kategori status">
-          <button
-            type="button"
-            onClick={() => setSelectedCategory("ALL")}
-            className={
-              "px-3 py-1.5 text-xs font-mono uppercase tracking-wider border transition-colors " +
-              (selectedCategory === "ALL"
-                ? "bg-ink text-newsprint border-ink"
-                : "bg-paper text-graphite border-rule hover:border-ink hover:text-ink")
-            }
-          >
-            Semua Kategori
-          </button>
-          {CATEGORY_STATUSES.map((cat: CategoryStatus) => {
-            const meta = CATEGORY_META[cat];
-            const active = selectedCategory === cat;
-            return (
-              <button
-                key={cat}
-                type="button"
-                onClick={() => setSelectedCategory(cat)}
-                className={
-                  "px-3 py-1.5 text-xs font-mono uppercase tracking-wider border transition-colors " +
-                  (active
-                    ? meta.badgeClass + " font-semibold"
-                    : "bg-paper text-graphite border-rule hover:border-ink hover:text-ink")
-                }
-              >
-                {meta.shortLabel}
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Archive List */}
+        {/* 3-Column Modern Card Grid */}
         {archiveLoading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="editorial-card p-5 space-y-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {[1, 2, 3, 4, 5, 6].map((n) => (
+              <div
+                key={n}
+                className="bg-card border border-line rounded-card p-5 shadow-ambient space-y-3"
+              >
                 <div className="flex justify-between">
-                  <div className="h-4 w-32 editorial-skeleton" />
-                  <div className="h-5 w-28 editorial-skeleton" />
+                  <div className="h-5 w-28 editorial-skeleton rounded-full" />
+                  <div className="h-4 w-24 editorial-skeleton" />
                 </div>
+                <div className="h-5 w-20 editorial-skeleton" />
                 <div className="h-6 w-11/12 editorial-skeleton" />
                 <div className="h-4 w-full editorial-skeleton" />
                 <div className="h-4 w-3/4 editorial-skeleton" />
@@ -1348,88 +1380,95 @@ export function HomePortalClient({
             ))}
           </div>
         ) : archiveItems.length === 0 ? (
-          <div className="editorial-card p-10 text-center space-y-2">
-            <p className="font-serif text-lg font-semibold text-ink">
+          <div className="bg-card border border-line rounded-card p-10 text-center space-y-2 shadow-ambient">
+            <p className="font-sans text-base font-semibold text-obsidian">
               Belum ada arsip yang sesuai dengan filter tersebut.
             </p>
-            <p className="text-sm text-graphite">
+            <p className="text-sm text-slateink">
               Coba hapus kata kunci pencarian atau pilih kategori lain.
             </p>
           </div>
         ) : (
           <>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
               {archiveItems.map((item, idx) => {
-                const meta = CATEGORY_META[item.category_status];
-                const isLeadLatest =
+                const isLatestTop =
                   idx === 0 &&
                   selectedCategory === "ALL" &&
                   selectedPlatform === "ALL" &&
                   !searchQuery.trim();
+
                 return (
                   <article
                     key={item.id}
                     className={
-                      "editorial-card-interactive border-l-4 p-5 flex flex-col justify-between gap-4 " +
-                      meta.borderClass +
-                      (isLeadLatest ? " md:col-span-2" : "")
+                      "h-full bg-card border rounded-card p-5 shadow-ambient flex flex-col justify-between gap-4 hover:border-line-strong transition-all " +
+                      (isLatestTop
+                        ? "border-cobalt/50 ring-1 ring-cobalt/15"
+                        : "border-line")
                     }
                   >
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-mono text-xs text-graphite flex flex-wrap items-center gap-2">
-                          {isLeadLatest && (
-                            <span className="px-2 py-0.5 bg-editorial text-newsprint text-[10px] font-semibold uppercase tracking-wider">
+                    <div className="flex flex-col gap-3">
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <StatusStamp status={item.category_status} size="sm" />
+                        <span className="font-mono text-xs text-slateink tabular-nums">
+                          {item.report_code}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center justify-between gap-2 flex-wrap">
+                        <div className="flex items-center gap-1.5">
+                          {isLatestTop && (
+                            <span className="px-2 py-0.5 rounded-md bg-cobalt-tint border border-cobalt-border font-mono text-[11px] font-semibold text-cobalt uppercase">
                               Terbaru
                             </span>
                           )}
-                          <span>
-                            <strong className="text-ink">{item.report_code}</strong>{" "}
-                            &middot; {item.platform}
+                          <span className="px-2 py-0.5 rounded-md bg-canvas border border-line font-mono text-xs text-slateink">
+                            {item.platform}
                           </span>
+                        </div>
+                        <span className="font-mono text-[11px] text-slateink tabular-nums">
+                          {formatJakartaDateTime(item.updated_at)}
                         </span>
-                        <StatusStamp status={item.category_status} size="sm" />
                       </div>
 
-                      <h3 className="font-serif text-xl font-semibold text-ink leading-snug">
+                      <h3 className="font-sans text-[17px] leading-[24px] font-semibold tracking-[-0.01em] text-obsidian line-clamp-2 text-balance">
                         <Link
                           href={"/laporan/" + item.report_code}
-                          className="hover:text-editorial transition-colors"
+                          className="hover:text-cobalt transition-colors"
                         >
                           {item.claim_title}
                         </Link>
                       </h3>
 
-                      <p className="text-sm text-graphite leading-relaxed line-clamp-3">
+                      <p className="font-sans text-[13px] leading-[19px] text-slateink line-clamp-2 text-pretty">
                         {item.verification_summary || item.claim_text}
                       </p>
                     </div>
 
-                    <div className="pt-3 border-t border-rule flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <div className="font-mono text-graphite space-x-2">
-                        <span>{formatJakartaDateTime(item.updated_at)}</span>
-                        <span>&middot;</span>
-                        <span>{item.check_count} cek</span>
-                      </div>
+                    <footer className="pt-3 border-t border-line flex items-center justify-between gap-2">
+                      <span className="font-mono text-xs text-slateink tabular-nums">
+                        {item.evidence_links.length} Sumber Bukti
+                      </span>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-1.5">
                         <button
                           type="button"
                           onClick={() => setActiveReport(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-rule bg-newsprint text-ink font-medium hover:border-ink"
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-canvas border border-line text-xs font-medium text-obsidian hover:border-line-strong transition-colors"
                         >
-                          <Eye className="w-3.5 h-3.5" aria-hidden="true" />
+                          <Eye className="w-3.5 h-3.5 text-slateink" aria-hidden="true" />
                           <span>Ringkasan</span>
                         </button>
                         <Link
                           href={"/laporan/" + item.report_code}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 border border-editorial text-editorial font-medium hover:bg-editorial hover:text-newsprint transition-colors"
+                          aria-label={"Buka laporan " + item.report_code}
+                          className="w-8 h-8 rounded-full bg-canvas border border-line flex items-center justify-center text-obsidian hover:bg-obsidian hover:text-card hover:border-obsidian transition-colors"
                         >
-                          <span>Laporan</span>
-                          <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                          <ArrowRight className="w-4 h-4" aria-hidden="true" />
                         </Link>
                       </div>
-                    </div>
+                    </footer>
                   </article>
                 );
               })}
@@ -1449,7 +1488,7 @@ export function HomePortalClient({
                     })
                   }
                   disabled={loadingMore}
-                  className="editorial-btn-secondary px-6"
+                  className="editorial-btn-secondary rounded-full px-6"
                 >
                   {loadingMore ? (
                     <>
@@ -1469,22 +1508,25 @@ export function HomePortalClient({
         )}
       </section>
 
-      {/* Detail Modal */}
+      {/* Preserved Full Detail Modal (EditorialCard PNG + Evidence + Embed + Broken Link + Right of Reply) */}
       {activeReport && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="modal-report-title"
-          className="fixed inset-0 z-50 bg-ink/60 flex items-center justify-center p-4 overflow-y-auto"
+          className="fixed inset-0 z-50 bg-obsidian/60 backdrop-blur-[2px] flex items-center justify-center p-4 overflow-y-auto"
         >
-          <div className="bg-newsprint border border-ink w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-card">
-            <div className="sticky top-0 z-10 bg-paper border-b border-rule px-5 py-3.5 flex items-center justify-between gap-3">
+          <div className="bg-canvas border border-line rounded-[20px] w-full max-w-3xl max-h-[90vh] overflow-y-auto shadow-card">
+            <div className="sticky top-0 z-10 bg-card border-b border-line px-5 py-3.5 flex items-center justify-between gap-3 rounded-t-[20px]">
               <div className="flex items-center gap-2 font-mono text-xs">
-                <CheckCircle2 className="w-4 h-4 text-editorial" aria-hidden="true" />
-                <span className="font-semibold text-ink">
+                <CheckCircle2
+                  className="w-4 h-4 text-status-verified-text"
+                  aria-hidden="true"
+                />
+                <span className="font-semibold text-obsidian">
                   {activeReport.report_code}
                 </span>
-                <span className="text-graphite">({activeReport.platform})</span>
+                <span className="text-slateink">({activeReport.platform})</span>
               </div>
               <div className="flex items-center gap-2">
                 <Link
@@ -1498,14 +1540,14 @@ export function HomePortalClient({
                   type="button"
                   onClick={() => setActiveReport(null)}
                   aria-label="Tutup jendela detail laporan"
-                  className="w-9 h-9 inline-flex items-center justify-center border border-rule bg-paper hover:border-ink"
+                  className="w-9 h-9 rounded-control inline-flex items-center justify-center border border-line bg-card hover:border-line-strong"
                 >
                   <X className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             </div>
 
-            <div className="p-5 sm:p-6 space-y-6">
+            <div className="p-5 sm:p-6 space-y-5">
               <h3 id="modal-report-title" className="sr-only">
                 Detail Laporan {activeReport.report_code}
               </h3>
@@ -1513,13 +1555,13 @@ export function HomePortalClient({
               <EditorialCard report={activeReport} />
 
               <div className="editorial-card p-5 space-y-3">
-                <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-ink">
+                <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-slateink">
                   Narasi Klaim yang Diperiksa
                 </h4>
-                <p className="text-sm text-ink leading-relaxed whitespace-pre-line">
+                <p className="text-sm text-obsidian leading-relaxed whitespace-pre-line">
                   {activeReport.claim_text}
                 </p>
-                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-graphite pt-2 border-t border-rule">
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs font-mono text-slateink pt-2 border-t border-line">
                   <span>
                     Akun/Sumber: {activeReport.source_account || "Tidak dicantumkan"}
                   </span>
@@ -1532,7 +1574,7 @@ export function HomePortalClient({
               </div>
 
               <div className="editorial-card p-5 space-y-2.5">
-                <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-ink">
+                <h4 className="font-mono text-xs uppercase tracking-wider font-semibold text-slateink">
                   Tautan Bukti Pembanding ({activeReport.evidence_links.length})
                 </h4>
                 <ul className="space-y-2">
@@ -1542,7 +1584,7 @@ export function HomePortalClient({
                         href={link}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 text-xs font-mono text-editorial hover:underline break-all"
+                        className="inline-flex items-center gap-1.5 text-xs font-mono text-cobalt hover:underline break-all"
                       >
                         <ExternalLink className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         <span>{link}</span>
@@ -1560,4 +1602,3 @@ export function HomePortalClient({
     </div>
   );
 }
-

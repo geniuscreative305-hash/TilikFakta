@@ -42,10 +42,10 @@ function wrapCanvasText(
 }
 
 const TONE_PALETTE = {
-  verified: { bg: "#E8F5EE", text: "#0F5132", border: "#0F5132" },
-  warning: { bg: "#FEF3C7", text: "#92400E", border: "#92400E" },
-  danger: { bg: "#FEE2E2", text: "#991B1B", border: "#991B1B" },
-  info: { bg: "#DBEAFE", text: "#1E40AF", border: "#1E40AF" }
+  verified: { bg: "#ECFDF5", text: "#047857", border: "#A7F3D0" },
+  warning: { bg: "#FFFBEB", text: "#B45309", border: "#FDE68A" },
+  danger: { bg: "#FFF1F2", text: "#BE123C", border: "#FECDD3" },
+  info: { bg: "#EEF2FF", text: "#4338CA", border: "#C7D2FE" }
 };
 
 export function EditorialCard({ report }: EditorialCardProps) {
@@ -64,40 +64,41 @@ export function EditorialCard({ report }: EditorialCardProps) {
       const ctx = canvas.getContext("2d");
       if (!ctx) throw new Error("Canvas tidak tersedia.");
 
-      // Warm Newsprint background
-      ctx.fillStyle = "#F8F7F4";
+      // Cool Alabaster background
+      ctx.fillStyle = "#F6F7F9";
       ctx.fillRect(0, 0, width, height);
 
-      // Pure paper inner card
+      // Pure white inner card
       ctx.fillStyle = "#FFFFFF";
       ctx.fillRect(42, 42, width - 84, height - 84);
-      ctx.strokeStyle = "#DCD9D0";
+      ctx.strokeStyle = "#E4E7EC";
       ctx.lineWidth = 2;
       ctx.strokeRect(42, 42, width - 84, height - 84);
 
-      // Top editorial forest accent bar
-      ctx.fillStyle = "#1B4332";
-      ctx.fillRect(42, 42, width - 84, 14);
+      // Top obsidian & cobalt accent bar
+      ctx.fillStyle = "#0F172A";
+      ctx.fillRect(42, 42, width - 84, 12);
+      ctx.fillStyle = "#1D4ED8";
+      ctx.fillRect(42, 42, 240, 12);
 
-      // Brand header
-      ctx.fillStyle = "#1B4332";
+      // Brand geometric emblem
+      ctx.fillStyle = "#0F172A";
       ctx.fillRect(80, 88, 42, 42);
-      ctx.strokeStyle = "#F8F7F4";
-      ctx.lineWidth = 3;
-      ctx.strokeRect(88, 96, 26, 26);
+      ctx.fillStyle = "#1D4ED8";
+      ctx.fillRect(92, 100, 18, 18);
 
-      ctx.fillStyle = "#161615";
-      ctx.font = "700 30px Georgia, serif";
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "700 30px system-ui, sans-serif";
       ctx.fillText("TilikFakta", 136, 118);
 
-      ctx.fillStyle = "#5C5A54";
+      ctx.fillStyle = "#475569";
       ctx.font = "500 18px monospace";
-      ctx.fillText(report.report_code + "  |  " + report.platform, 80, 166);
+      ctx.fillText(report.report_code + "  ·  " + report.platform, 80, 166);
 
-      // Verification stamp box
+      // Verification status pill
       const palette = TONE_PALETTE[meta.tone];
       const stampText = meta.shortLabel;
-      ctx.font = "700 20px monospace";
+      ctx.font = "600 20px monospace";
       const stampWidth = ctx.measureText(stampText).width + 44;
       ctx.fillStyle = palette.bg;
       ctx.fillRect(width - 80 - stampWidth, 92, stampWidth, 44);
@@ -108,7 +109,7 @@ export function EditorialCard({ report }: EditorialCardProps) {
       ctx.fillText(stampText, width - 80 - stampWidth + 22, 121);
 
       // Divider rule
-      ctx.strokeStyle = "#DCD9D0";
+      ctx.strokeStyle = "#E4E7EC";
       ctx.lineWidth = 1.5;
       ctx.beginPath();
       ctx.moveTo(80, 192);
@@ -116,8 +117,8 @@ export function EditorialCard({ report }: EditorialCardProps) {
       ctx.stroke();
 
       // Claim Title
-      ctx.fillStyle = "#161615";
-      ctx.font = "700 34px Georgia, serif";
+      ctx.fillStyle = "#0F172A";
+      ctx.font = "700 34px system-ui, sans-serif";
       const titleLines = wrapCanvasText(ctx, report.claim_title, width - 160, 3);
       let y = 246;
       for (const line of titleLines) {
@@ -127,12 +128,12 @@ export function EditorialCard({ report }: EditorialCardProps) {
 
       // Summary label
       y += 18;
-      ctx.fillStyle = "#1B4332";
-      ctx.font = "700 16px monospace";
+      ctx.fillStyle = "#1D4ED8";
+      ctx.font = "600 16px monospace";
       ctx.fillText("RINGKASAN VERIFIKASI REDAKSI", 80, y);
       y += 32;
 
-      ctx.fillStyle = "#3B3A36";
+      ctx.fillStyle = "#475569";
       ctx.font = "400 22px system-ui, sans-serif";
       const summarySource =
         report.verification_summary ||
@@ -144,18 +145,18 @@ export function EditorialCard({ report }: EditorialCardProps) {
       }
 
       // Footer rule
-      ctx.strokeStyle = "#DCD9D0";
+      ctx.strokeStyle = "#E4E7EC";
       ctx.beginPath();
       ctx.moveTo(80, height - 114);
       ctx.lineTo(width - 80, height - 114);
       ctx.stroke();
 
-      ctx.fillStyle = "#5C5A54";
+      ctx.fillStyle = "#475569";
       ctx.font = "500 17px monospace";
       ctx.fillText(
         "Diverifikasi: " +
           formatJakartaDateTime(report.updated_at) +
-          "  |  Bukti pembanding: " +
+          "  ·  Bukti pembanding: " +
           report.evidence_links.length +
           " tautan",
         80,
@@ -176,34 +177,36 @@ export function EditorialCard({ report }: EditorialCardProps) {
   };
 
   return (
-    <div className="editorial-card overflow-hidden">
-      <div className="h-1.5 bg-editorial" />
+    <div className="bg-card border border-line rounded-card shadow-ambient overflow-hidden">
+      <div className="h-1.5 bg-obsidian flex">
+        <div className="w-1/3 bg-cobalt" />
+      </div>
       <div className="p-5 sm:p-6 space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-rule">
+        <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-line">
           <BrandLogo variant="compact" size="sm" />
           <StatusStamp status={report.category_status} size="md" />
         </div>
 
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-graphite">
-          <span className="font-semibold text-ink">{report.report_code}</span>
-          <span>/</span>
+        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-mono text-slateink tabular-nums">
+          <span className="font-semibold text-obsidian">{report.report_code}</span>
+          <span>&middot;</span>
           <span>{report.platform}</span>
-          <span>/</span>
+          <span>&middot;</span>
           <span>{formatJakartaDateTime(report.updated_at)}</span>
         </div>
 
-        <h3 className="font-serif text-xl font-semibold text-ink leading-snug">
+        <h3 className="font-sans text-lg sm:text-xl font-bold text-obsidian leading-snug">
           {report.claim_title}
         </h3>
 
-        <p className="text-sm text-graphite leading-relaxed">
+        <p className="text-sm text-slateink leading-relaxed">
           {report.verification_summary || meta.description}
         </p>
 
-        <div className="pt-3 border-t border-rule flex flex-wrap items-center justify-between gap-3">
-          <span className="text-xs font-mono text-graphite">
-            Kartu Ringkasan Redaksi TilikFakta ({report.evidence_links.length}{" "}
-            rujukan bukti)
+        <div className="pt-3 border-t border-line flex flex-wrap items-center justify-between gap-3">
+          <span className="text-xs font-mono text-slateink tabular-nums">
+            Kartu Ringkasan TilikFakta ({report.evidence_links.length} rujukan
+            bukti)
           </span>
           <button
             type="button"
@@ -219,4 +222,3 @@ export function EditorialCard({ report }: EditorialCardProps) {
     </div>
   );
 }
-

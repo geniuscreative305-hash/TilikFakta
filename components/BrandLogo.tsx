@@ -7,9 +7,9 @@ interface BrandLogoProps {
 }
 
 const SIZE_MAP = {
-  sm: { box: 28, title: "text-base", sub: "text-[10px]" },
-  md: { box: 36, title: "text-xl", sub: "text-[11px]" },
-  lg: { box: 44, title: "text-2xl", sub: "text-xs" }
+  sm: { box: "w-7 h-7 rounded-lg", inner: "w-3 h-3 rounded-[3px]", title: "text-[15px]", sub: "text-[10px]" },
+  md: { box: "w-8 h-8 rounded-lg", inner: "w-3.5 h-3.5 rounded-sm", title: "text-[17px]", sub: "text-[11px]" },
+  lg: { box: "w-10 h-10 rounded-xl", inner: "w-4 h-4 rounded-sm", title: "text-xl", sub: "text-xs" }
 };
 
 export function BrandLogo({
@@ -21,78 +21,31 @@ export function BrandLogo({
 
   return (
     <span className={"inline-flex items-center gap-2.5 select-none " + className}>
-      <svg
-        width={dims.box}
-        height={dims.box}
-        viewBox="0 0 512 512"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
+      <span
+        className={
+          "bg-obsidian flex items-center justify-center shrink-0 " + dims.box
+        }
         aria-hidden="true"
-        className="shrink-0"
       >
-        <rect width="512" height="512" rx="112" fill="#1B4332" />
-        <rect
-          x="76"
-          y="76"
-          width="360"
-          height="360"
-          rx="28"
-          stroke="#F8F7F4"
-          strokeWidth="22"
-        />
-        <line
-          x1="128"
-          y1="148"
-          x2="384"
-          y2="148"
-          stroke="#F8F7F4"
-          strokeWidth="26"
-          strokeLinecap="square"
-        />
-        <line
-          x1="256"
-          y1="148"
-          x2="256"
-          y2="372"
-          stroke="#F8F7F4"
-          strokeWidth="26"
-          strokeLinecap="square"
-        />
-        <circle
-          cx="256"
-          cy="272"
-          r="88"
-          stroke="#F8F7F4"
-          strokeWidth="22"
-          fill="#1B4332"
-        />
-        <path
-          d="M214 274 L244 304 L306 238"
-          stroke="#F8F7F4"
-          strokeWidth="24"
-          strokeLinecap="square"
-          strokeLinejoin="miter"
-        />
-        <circle cx="384" cy="384" r="22" fill="#D97706" />
-      </svg>
+        <span className={"bg-cobalt block " + dims.inner} />
+      </span>
 
       {variant !== "mark" && (
         <span className="flex flex-col leading-none">
           <span
             className={
-              "font-serif font-bold tracking-tight text-ink " + dims.title
+              "font-sans font-bold tracking-tight text-obsidian " + dims.title
             }
           >
-            Tilik<span className="text-editorial">Fakta</span>
+            TilikFakta
           </span>
           {variant === "full" && (
             <span
               className={
-                "font-mono uppercase tracking-[0.14em] text-graphite mt-0.5 " +
-                dims.sub
+                "font-mono text-slateink mt-0.5 tracking-wide " + dims.sub
               }
             >
-              Arsip &amp; Validator Publik
+              Verifikasi &amp; Forensik Digital
             </span>
           )}
         </span>
@@ -100,4 +53,3 @@ export function BrandLogo({
     </span>
   );
 }
-

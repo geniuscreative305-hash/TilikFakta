@@ -17,60 +17,39 @@ export default function AppleIcon() {
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
-          background: "#1B4332",
+          background: "#0F172A",
           borderRadius: 40
         }}
       >
-        <svg
-          width="140"
-          height="140"
-          viewBox="0 0 512 512"
-          fill="none"
-          xmlns="http://www.w3.org/2000/svg"
+        <div
+          style={{
+            width: 82,
+            height: 82,
+            borderRadius: 16,
+            background: "#1D4ED8",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center"
+          }}
         >
-          <rect
-            x="48"
-            y="48"
-            width="416"
-            height="416"
-            rx="32"
-            stroke="#F8F7F4"
-            strokeWidth="26"
-          />
-          <line
-            x1="108"
-            y1="136"
-            x2="404"
-            y2="136"
-            stroke="#F8F7F4"
-            strokeWidth="30"
-          />
-          <line
-            x1="256"
-            y1="136"
-            x2="256"
-            y2="392"
-            stroke="#F8F7F4"
-            strokeWidth="30"
-          />
-          <circle
-            cx="256"
-            cy="274"
-            r="96"
-            stroke="#F8F7F4"
-            strokeWidth="26"
-            fill="#1B4332"
-          />
-          <path
-            d="M210 276 L244 310 L310 238"
-            stroke="#F8F7F4"
-            strokeWidth="28"
-          />
-          <circle cx="396" cy="396" r="26" fill="#D97706" />
-        </svg>
+          <svg
+            width="52"
+            height="52"
+            viewBox="0 0 64 64"
+            fill="none"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="M16 33 L27 44 L48 21"
+              stroke="#FFFFFF"
+              strokeWidth="7"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
       </div>
     ),
     { ...size }
   );
 }
-

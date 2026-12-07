@@ -1,14 +1,7 @@
 import type { Metadata } from "next";
-import { JetBrains_Mono, Newsreader, Plus_Jakarta_Sans } from "next/font/google";
+import { JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { ToastProvider } from "@/components/ToastProvider";
 import "./globals.css";
-
-const newsreader = Newsreader({
-  subsets: ["latin"],
-  weight: ["500", "600", "700"],
-  variable: "--font-newsreader",
-  display: "swap"
-});
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -26,22 +19,22 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   title: {
-    default: "TilikFakta | Validator Konten, Arsip Cek Fakta & Direktori Resmi",
+    default: "TilikFakta | Platform Verifikasi Klaim & Forensik Digital",
     template: "%s | TilikFakta"
   },
   description:
-    "Portal publik untuk memeriksa klaim media sosial, mencocokkan akun resmi, menelusuri arsip cek fakta, dan berlatih literasi digital.",
+    "Platform publik untuk memvalidasi klaim media sosial, memeriksa tautan mencurigakan, mencocokkan akun resmi, dan menelusuri arsip cek fakta.",
   openGraph: {
-    title: "TilikFakta | Portal Validator Konten & Arsip Cek Fakta Publik",
+    title: "TilikFakta | Platform Verifikasi Klaim & Forensik Digital",
     description:
-      "Periksa klaim media sosial, telusuri arsip cek fakta berbukti ganda, dan cocokkan akun resmi instansi Indonesia.",
+      "Validasi klaim media sosial dalam hitungan detik. Cocokkan pesan berantai, tautan mencurigakan, dan akun resmi terhadap repository terkurasi.",
     type: "website",
     locale: "id_ID",
     siteName: "TilikFakta"
   },
   twitter: {
     card: "summary_large_image",
-    title: "TilikFakta | Portal Validator Konten & Arsip Cek Fakta",
+    title: "TilikFakta | Platform Verifikasi Klaim & Forensik Digital",
     description:
       "Periksa klaim media sosial, telusuri arsip cek fakta berbukti ganda, dan cocokkan akun resmi."
   }
@@ -55,18 +48,11 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={
-        newsreader.variable +
-        " " +
-        plusJakartaSans.variable +
-        " " +
-        jetbrainsMono.variable
-      }
+      className={plusJakartaSans.variable + " " + jetbrainsMono.variable}
     >
-      <body className="font-sans bg-newsprint text-ink min-h-screen antialiased">
+      <body className="font-sans bg-canvas text-obsidian min-h-screen antialiased">
         <ToastProvider>{children}</ToastProvider>
       </body>
     </html>
   );
 }
-

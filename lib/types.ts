@@ -73,8 +73,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Isi klaim cocok dengan dokumen resmi, rilis instansi berwenang, atau laporan media kredibel yang dapat ditelusuri.",
     tone: "verified",
-    badgeClass: "bg-[#E8F5EE] text-[#0F5132] border-[#0F5132]",
-    borderClass: "border-l-[#0F5132]"
+    badgeClass: "bg-[#ECFDF5] text-[#047857] border-[#A7F3D0]",
+    borderClass: "border-l-[#047857]"
   },
   KONTEKS_KELIRU: {
     code: "KONTEKS_KELIRU",
@@ -83,8 +83,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Foto, video, kutipan, atau tautan asli dipakai ulang untuk peristiwa, waktu, atau lokasi yang berbeda dari kejadian sebenarnya.",
     tone: "warning",
-    badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#92400E]",
-    borderClass: "border-l-[#92400E]"
+    badgeClass: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+    borderClass: "border-l-[#B45309]"
   },
   MENYESATKAN: {
     code: "MENYESATKAN",
@@ -93,8 +93,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Klaim memuat potongan data yang dipelintir, informasi terpotong, atau kesimpulan yang menyimpang dari sumber rujukan.",
     tone: "warning",
-    badgeClass: "bg-[#FEF3C7] text-[#92400E] border-[#92400E]",
-    borderClass: "border-l-[#92400E]"
+    badgeClass: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A]",
+    borderClass: "border-l-[#B45309]"
   },
   MANIPULASI: {
     code: "MANIPULASI",
@@ -103,8 +103,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Isi klaim, gambar, tautan, atau tangkapan layar dibuat fiktif, disunting untuk mengubah makna, atau mencatut nama instansi resmi.",
     tone: "danger",
-    badgeClass: "bg-[#FEE2E2] text-[#991B1B] border-[#991B1B]",
-    borderClass: "border-l-[#991B1B]"
+    badgeClass: "bg-[#FFF1F2] text-[#BE123C] border-[#FECDD3]",
+    borderClass: "border-l-[#BE123C]"
   },
   SATIRE: {
     code: "SATIRE",
@@ -113,8 +113,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Konten berasal dari parodi, humor, atau fiksi yang diedarkan ulang seolah-olah berita atau pengumuman sungguhan.",
     tone: "info",
-    badgeClass: "bg-[#DBEAFE] text-[#1E40AF] border-[#1E40AF]",
-    borderClass: "border-l-[#1E40AF]"
+    badgeClass: "bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE]",
+    borderClass: "border-l-[#4338CA]"
   },
   BELUM_TERVERIFIKASI: {
     code: "BELUM_TERVERIFIKASI",
@@ -123,8 +123,8 @@ export const CATEGORY_META: Record<CategoryStatus, CategoryMeta> = {
     description:
       "Belum tersedia bukti primer atau konfirmasi resmi yang cukup untuk menyatakan klaim benar atau keliru.",
     tone: "info",
-    badgeClass: "bg-[#DBEAFE] text-[#1E40AF] border-[#1E40AF]",
-    borderClass: "border-l-[#1E40AF]"
+    badgeClass: "bg-[#EEF2FF] text-[#4338CA] border-[#C7D2FE]",
+    borderClass: "border-l-[#4338CA]"
   }
 };
 
